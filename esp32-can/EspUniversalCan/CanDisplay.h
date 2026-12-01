@@ -347,7 +347,7 @@ uint16_t modeColor(const String& m) {
   if (m == "SCAN") return BLUE;
   if (m == "SNIFF") return rgb(0x04, 0x78, 0x57);
   if (m == "BRIDGE") return rgb(0xa1, 0x62, 0x07);
-  if (m == "SIM" || m == "SIMABS") return PURPLE;
+  if (m == "SIM") return PURPLE;
   return EDGE;
 }
 
@@ -366,7 +366,6 @@ const char* phaseText(const Snap& s) {
   if (p == "NOBUS") return s.mode == "SCAN" ? "No ECU answered - retrying" : "No traffic found - retrying";
   if (p == "READY") return "Idle - choose a mode on the MODE tab";
   if (s.mode == "SIM") return "Simulating an ECU - set values on the web page";
-  if (s.mode == "SIMABS") return "Simulating an ABS module - set codes on the web page";
   if (s.mode == "SNIFF") return "Listening (silent, no ACK)";
   if (s.mode == "BRIDGE") return "Bridge: ACKs frames, transmit from the web page";
   return "Connected";

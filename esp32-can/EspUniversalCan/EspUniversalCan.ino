@@ -118,7 +118,7 @@ int nextSeq = 1;
 String cmdKey(const String& c) {
   const int a = c.indexOf(',');
   const String name = a < 0 ? c : c.substring(0, a);
-  if (name == "SIMV" || name == "TXP" || name == "ABSOPT") {
+  if (name == "SIMV" || name == "TXP") {
     const int b = c.indexOf(',', a + 1);
     return b < 0 ? c : c.substring(0, b);
   }
@@ -516,10 +516,10 @@ bool allowedCommand(const String& c) {
   if (c.length() == 0 || c.length() > 56) return false;
   for (unsigned i = 0; i < c.length(); i++) {
     const char ch = c[i];
-    if (!(isupper(ch) || isdigit(ch) || ch == ',' || ch == '-')) return false;
+    if (!(isupper(ch) || isdigit(ch) || ch == ',')) return false;
   }
   static const char* names[] = {"PING", "MODE", "BAUD", "ADDR", "POLL", "READ", "CLEAR", "VIN",
-                                "TX", "TXP", "FILT", "CLRT", "SIMV", "SIMDTC", "SIMABS", "ABSOPT"};
+                                "TX", "TXP", "FILT", "CLRT", "SIMV", "SIMDTC"};
   const int a = c.indexOf(',');
   const String name = a < 0 ? c : c.substring(0, a);
   for (const char* nm : names)

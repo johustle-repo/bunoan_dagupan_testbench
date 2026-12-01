@@ -19,9 +19,6 @@
 //   SIM     OBD-II engine ECU for the bench: answers 0x7DF / 0x7E0 on 0x7E8
 //           and 0x18DB33F1 / 0x18DA10F1 on 0x18DAF110, with settable PID
 //           values, DTCs and a VIN. Never use SIM on a real vehicle.
-//   SIMABS  ABS module for the bench (target for the ABS CAN tester): answers
-//           the ABS request IDs 7B0 18DA28F1 740 7D1 760 713 with UDS 3E / 10 /
-//           19 02 / 14, or KWP 18 / 14 after ABSOPT,KWP. Bench only.
 // Bit rate (BAUD): AUTO, or 1000 500 250 200 125 100 80 50 40 33 (33.3)
 // 31 (31.25) 20 10 5 kbps. AUTO listens (listen-only, nothing is sent) at
 // 500 250 125 1000 200 100 80 50 for 250 ms each until valid frames arrive.
@@ -59,7 +56,7 @@
 // ESP32 -> Nano: <seq>,<command>,<args>*HH, sent only in the window after a W
 // (SoftwareSerial cannot receive while it sends). The ESP32 sends a command
 // again until it gets the ACK; a repeated <seq> is answered but not run twice.
-//   PING | MODE,IDLE|SCAN|SNIFF|BRIDGE|SIM|SIMABS | BAUD,AUTO|<kbps> | ADDR,AUTO|11|29
+//   PING | MODE,IDLE|SCAN|SNIFF|BRIDGE|SIM | BAUD,AUTO|<kbps> | ADDR,AUTO|11|29
 //   POLL,<pid>,...      SCAN: PIDs to poll (hex, up to 16)
 //   READ | CLEAR | VIN  SCAN: read DTCs / clear DTCs / read VIN
 //   TX,<id>,<hex>       BRIDGE: send one frame (ERR NOACK if no node acknowledged it)
@@ -68,9 +65,6 @@
 //   CLRT                SNIFF / BRIDGE: empty the ID table
 //   SIMV,<pid>,<hex>    SIM: raw value of a PID (e.g. SIMV,0C,1AF8 = 1726 rpm)
 //   SIMDTC,<code>,...   SIM: stored DTCs (none = no codes), up to 6
-//   SIMABS,<code>[-<ftb>[-<status>]],...   SIMABS: ABS DTCs (hex ftb / UDS status,
-//                       default 00 / 08 = stored), up to 6, e.g. SIMABS,C0200-31-AF
-//   ABSOPT,UDS|KWP|CLROK|CLRSESS|CLRDENY   SIMABS: protocol / how a clear is answered
 // Changing MODE, BAUD, ADDR or FILT restarts the CAN controller and stops
 // the periodic frames.
 //
@@ -128,14 +122,13 @@ const uint8_t RATE_CODE[] = {CAN_500KBPS, CAN_250KBPS, CAN_125KBPS, CAN_1000KBPS
 constexpr uint8_t RATE_COUNT = sizeof(RATE_KBPS) / sizeof(RATE_KBPS[0]);
 constexpr uint8_t AUTOBAUD_RATES = 8;  // The first 8 of RATE_KBPS.
 
-enum Mode : uint8_t { M_IDLE, M_SCAN, M_SNIFF, M_BRIDGE, M_SIM, M_SIMABS, MODE_COUNT };
+enum Mode : uint8_t { M_IDLE, M_SCAN, M_SNIFF, M_BRIDGE, M_SIM, MODE_COUNT };
 const char MN0[] PROGMEM = "IDLE";
 const char MN1[] PROGMEM = "SCAN";
 const char MN2[] PROGMEM = "SNIFF";
 const char MN3[] PROGMEM = "BRIDGE";
 const char MN4[] PROGMEM = "SIM";
-const char MN5[] PROGMEM = "SIMABS";
-const char* const MODE_NAME[] = {MN0, MN1, MN2, MN3, MN4, MN5};  // Strings in flash (RAM is short).
+const char* const MODE_NAME[] = {MN0, MN1, MN2, MN3, MN4};  // Strings in flash (RAM is short).
 enum Phase : uint8_t { PH_OFF, PH_LISTEN, PH_PROBE, PH_SUPPORT, PH_RUN, PH_NOBUS, PH_READY };
 const char PN0[] PROGMEM = "OFF";
 const char PN1[] PROGMEM = "LISTEN";
@@ -171,7 +164,7 @@ void readCan();
 // frame never prints anything, read the bus between characters.
 void linkPut(char c) {
   LINK.write(c);
-  if (mode == M_SNIFF || mode == M_BRIDGE || mode == M_SIM || mode == M_SIMABS) readCan();
+  if (mode == M_SNIFF || mode == M_BRIDGE || mode == M_SIM) readCan();
 }
 #else
 void linkPut(char c) { LINK.write(c); }
@@ -763,106 +756,6 @@ void handleSimFrame(uint32_t id, const uint8_t* f, uint8_t len) {
   simSend(respId, ext, fcIn, out, k);
 }
 
-// ------------------------------ SIMABS (ABS module simulator) ---------------
-// A bench target for the ABS CAN tester (abs-can-tester branch): answers as
-// the ABS module of every make that tester knows, with settable DTCs.
-//   3E Tester Present, 10 01 / 10 03 sessions (default again after 5 s quiet),
-//   UDS 19 02 <mask> -> 59 02 FF + 4-byte records, 14 FF FF FF -> 54.
-//   KWP mode (ABSOPT,KWP): 19 -> NRC 11, 18 00 FF 00 -> 58 n + 3-byte records,
-//   14 FF 00 -> 54 FF 00. Lets the tester's fallback be tested.
-// A clear keeps the DTCs that are failing now (status bit 0), like a real
-// module whose fault is not repaired, and removes the others.
-// ABSOPT,CLRSESS: clear answers NRC 22 until the extended session is open.
-// ABSOPT,CLRDENY: clear always answers NRC 22.
-struct AbsId { uint32_t req, resp; };
-const AbsId ABS_IDS[] PROGMEM = {
-  {0x7B0, 0x7B8},              // Toyota / Lexus / Subaru
-  {0x18DA28F1UL, 0x18DAF128UL}, // Honda / Acura
-  {0x740, 0x760},              // Nissan / Infiniti
-  {0x7D1, 0x7D9},              // Hyundai / Kia
-  {0x760, 0x768},              // Ford / Mazda
-  {0x713, 0x77D},              // VW group
-};
-struct AbsDtc { uint16_t code; uint8_t ftb, st; };
-AbsDtc absDtc[SIM_MAX_DTC] = {
-  {0x4200, 0x31, 0xAF},  // C0200-31: right front speed sensor, no signal. Active, stored, lamp.
-  {0x5241, 0x16, 0x08},  // C1241-16: low supply voltage. Stored only.
-};
-uint8_t absDtcN = 2;
-bool absKwp = false;
-uint8_t absClr = 0;  // 0 clear works, 1 needs session 03, 2 always refused.
-uint8_t absSess = 1;
-uint32_t absLastMs = 0;
-
-void handleAbsFrame(uint32_t id, const uint8_t* f, uint8_t len) {
-  const bool ext = id & 0x80000000UL;
-  const uint32_t raw = id & 0x1FFFFFFFUL;
-  AbsId a;
-  bool hit = false;
-  for (uint8_t i = 0; i < sizeof(ABS_IDS) / sizeof(ABS_IDS[0]) && !hit; i++) {
-    memcpy_P(&a, &ABS_IDS[i], sizeof(a));
-    hit = (a.req > 0x7FF) == ext && a.req == raw;
-  }
-  if (!hit || len < 2 || (f[0] >> 4) != 0) return;  // Requests are single frames.
-  const uint8_t n = f[0] & 0x0F;
-  if (n < 1 || n >= len) return;
-  const uint8_t* d = f + 1;
-  const uint8_t sid = d[0];
-  const uint32_t now = millis();
-  if (now - absLastMs > 5000) absSess = 1;  // S3 timeout: back to the default session.
-  absLastMs = now;
-  uint8_t out[3 + SIM_MAX_DTC * 4];
-  uint8_t k = 0, nrc = 0;
-  switch (sid) {
-    case 0x3E:
-      if (n >= 2 && (d[1] & 0x80)) return;  // Suppress positive response.
-      out[k++] = 0x7E;
-      out[k++] = n >= 2 ? d[1] : 0;
-      break;
-    case 0x10: {
-      const uint8_t s = n >= 2 ? d[1] & 0x7F : 0;
-      if (s != 1 && s != 3) { nrc = n < 2 ? 0x13 : 0x12; break; }
-      absSess = s;
-      out[k++] = 0x50; out[k++] = s;
-      if (!absKwp) { out[k++] = 0x00; out[k++] = 0x32; out[k++] = 0x01; out[k++] = 0xF4; }
-      break;
-    }
-    case 0x19:
-      if (absKwp) { nrc = 0x11; break; }
-      if (n < 3) { nrc = 0x13; break; }
-      if (d[1] != 0x02) { nrc = 0x12; break; }
-      out[k++] = 0x59; out[k++] = 0x02; out[k++] = 0xFF;
-      for (uint8_t i = 0; i < absDtcN; i++) {
-        if (!(absDtc[i].st & d[2])) continue;
-        out[k++] = absDtc[i].code >> 8; out[k++] = absDtc[i].code & 0xFF;
-        out[k++] = absDtc[i].ftb; out[k++] = absDtc[i].st;
-      }
-      break;
-    case 0x18:
-      if (!absKwp) { nrc = 0x11; break; }
-      out[k++] = 0x58; out[k++] = absDtcN;
-      for (uint8_t i = 0; i < absDtcN; i++) {
-        out[k++] = absDtc[i].code >> 8; out[k++] = absDtc[i].code & 0xFF;
-        out[k++] = ((absDtc[i].st & 1) ? 0x60 : 0x20) | (absDtc[i].st & 0x80);
-      }
-      break;
-    case 0x14: {
-      if (absClr == 2 || (absClr == 1 && absSess != 3)) { nrc = 0x22; break; }
-      uint8_t keep = 0;
-      for (uint8_t i = 0; i < absDtcN; i++)
-        if (absDtc[i].st & 1) absDtc[keep++] = absDtc[i];  // Still failing: comes straight back.
-      absDtcN = keep;
-      out[k++] = 0x54;
-      if (absKwp) { out[k++] = 0xFF; out[k++] = 0x00; }
-      break;
-    }
-    default:
-      nrc = 0x11;
-  }
-  if (nrc) { out[0] = 0x7F; out[1] = sid; out[2] = nrc; k = 3; }
-  simSend(a.resp, ext, a.req, out, k);
-}
-
 // ------------------------------ BRIDGE periodic frames ----------------------
 struct TxSlot {
   uint32_t id;
@@ -902,7 +795,6 @@ void readCan() {
       case M_SNIFF:
       case M_BRIDGE: if (phase == PH_RUN) tableAdd(id, len, buf); break;
       case M_SIM: handleSimFrame(id, buf, len); break;
-      case M_SIMABS: handleAbsFrame(id, buf, len); break;
       default: break;
     }
   }
@@ -935,11 +827,6 @@ void applyMode() {
     case M_SIM:
       canStart(cfgKbps ? cfgKbps : 500, false, F_ALL);
       simStartMs = millis();
-      phase = PH_RUN;
-      break;
-    case M_SIMABS:
-      canStart(cfgKbps ? cfgKbps : 500, false, F_ALL);
-      absSess = 1;
       phase = PH_RUN;
       break;
     default:
@@ -1094,36 +981,6 @@ const char* runCommand(char** f, uint8_t n) {
       if (!parseDtc(f[i], codes[k++])) return E_ARGS;
     memcpy(simDtc, codes, sizeof(codes[0]) * k);
     simDtcN = k;
-    return nullptr;
-  }
-  if (!strcmp_P(c, PSTR("SIMABS"))) {  // SIMABS,C0200-31-AF,C1241-16 (ftb default 00, status default 08)
-    AbsDtc list[SIM_MAX_DTC];
-    uint8_t k = 0;
-    for (uint8_t i = 1; i < n && k < SIM_MAX_DTC; i++) {
-      char* p = f[i];
-      char* d1 = strchr(p, '-');
-      char* d2 = d1 ? strchr(d1 + 1, '-') : nullptr;
-      if (d1) *d1 = '\0';
-      if (d2) *d2 = '\0';
-      uint32_t ftb = 0, st = 0x08;
-      if (!parseDtc(p, list[k].code)) return E_ARGS;
-      if (d1 && (!parseHexU32(d1 + 1, ftb) || ftb > 0xFF)) return E_ARGS;
-      if (d2 && (!parseHexU32(d2 + 1, st) || st > 0xFF || !st)) return E_ARGS;
-      list[k].ftb = ftb;
-      list[k].st = st;
-      k++;
-    }
-    memcpy(absDtc, list, sizeof(list[0]) * k);
-    absDtcN = k;
-    return nullptr;
-  }
-  if (!strcmp_P(c, PSTR("ABSOPT")) && n >= 2) {  // UDS | KWP | CLROK | CLRSESS | CLRDENY
-    if (!strcmp_P(f[1], PSTR("UDS"))) absKwp = false;
-    else if (!strcmp_P(f[1], PSTR("KWP"))) absKwp = true;
-    else if (!strcmp_P(f[1], PSTR("CLROK"))) absClr = 0;
-    else if (!strcmp_P(f[1], PSTR("CLRSESS"))) absClr = 1;
-    else if (!strcmp_P(f[1], PSTR("CLRDENY"))) absClr = 2;
-    else return E_ARGS;
     return nullptr;
   }
   return E_UNKNOWN;

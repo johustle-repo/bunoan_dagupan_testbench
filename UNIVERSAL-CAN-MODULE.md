@@ -194,23 +194,3 @@ You can also type commands into the Nano's USB Serial Monitor (115200, newline),
 | TFT white | Flash at 40 MHz DIO; check RESET GPIO26, DC GPIO25, CS GPIO27 |
 | TFT colours inverted | Set `cfg.invert = false` in CanDisplay.h (other panel version) |
 | Touch hits the wrong button | CAL on the INFO tab (or hold the screen at start-up) |
-
-## ABS module simulator (SIMABS)
-
-This mode is a bench target for the ABS CAN Tester (branch `abs-can-tester`). Never use it on a vehicle.
-
-- `MODE,SIMABS` answers on the ABS request IDs of all six makes the tester knows:
-  7B0, 18DA28F1, 740, 7D1, 760, 713.
-- It handles UDS 3E, 10 01/03 (back to default after 5 s), 19 02 and 14.
-- `SIMABS,C0200-31-AF,C1241-16-08` sets the codes (code-ftb-status in hex, up to 6). `SIMABS` alone means no codes.
-  The default is C0200-31-AF (failing now, lamp on) and C1241-16-08 (stored).
-- A clear keeps the codes that are failing now (status bit 0) and removes the rest.
-- `ABSOPT,KWP` answers like an old KWP2000 module: 19 gets NRC 11, and the module answers 18 / 14 FF 00 instead.
-  `ABSOPT,UDS` switches back.
-- `ABSOPT,CLRSESS` refuses a clear with NRC 22 until session 10 03 is open. `ABSOPT,CLRDENY` always refuses it.
-  `ABSOPT,CLROK` turns this off.
-- The web page has an **ABS sim** mode button and a card on the Simulator tab. Commands can also be typed on
-  the Nano's USB serial at 115200.
-
-Bench wiring: CAN-H to CAN-H, CAN-L to CAN-L, GND to GND. Put a 120 Ω terminator at both ends (the J1 jumper on
-each MCP2515 board). Both boards run at 500 kbps with 8 MHz crystals.
