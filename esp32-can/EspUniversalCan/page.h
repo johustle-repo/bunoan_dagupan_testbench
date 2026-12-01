@@ -69,7 +69,7 @@ td{padding:5px 8px;border-bottom:1px solid #1c2230;font-variant-numeric:tabular-
  </div>
  <div class="row" style="margin-top:10px">
   <div class="seg" id="modes">
-   <button data-m="IDLE">Idle</button><button data-m="SCAN">Scan</button><button data-m="SNIFF">Sniff</button><button data-m="BRIDGE">Bridge</button><button data-m="SIM">Simulator</button>
+   <button data-m="IDLE">Idle</button><button data-m="SCAN">Scan</button><button data-m="SNIFF">Sniff</button><button data-m="BRIDGE">Bridge</button><button data-m="SIM">Simulator</button><button data-m="SIMABS">ABS sim</button>
   </div>
   <select id="baud" title="Bit rate">
    <option value="AUTO">Auto bit rate</option><option>1000</option><option>500</option><option>250</option><option>200</option><option>125</option>
@@ -125,6 +125,11 @@ td{padding:5px 8px;border-bottom:1px solid #1c2230;font-variant-numeric:tabular-
    <div class="sim" id="simGrid" style="margin-top:12px"></div></div>
   <div class="card"><div class="label">Stored DTCs</div><div class="form"><input id="simDtc" class="mono" placeholder="P0113 P0300 (empty = none)" style="flex:1;min-width:220px"><button class="pri" id="bSimDtc">Set DTCs</button></div>
    <div class="hint">The MIL turns on while codes are stored. A scan tool's Clear DTC (mode 04) clears them. VIN: UCANSIM2026NANO01.</div></div>
+  <div class="card"><div class="label">ABS module simulator (mode ABS sim)</div>
+   <div class="hint" style="margin-top:0">Answers the ABS CAN tester on 7B0&rarr;7B8, 18DA28F1&rarr;18DAF128, 740&rarr;760, 7D1&rarr;7D9, 760&rarr;768, 713&rarr;77D. A clear keeps codes whose status has bit 0 (failing now).</div>
+   <div class="form" style="margin-top:8px"><input id="absDtc" class="mono" placeholder="C0200-31-AF C1241-16-08 (code-ftb-status, empty = none)" style="flex:1;min-width:220px"><button class="pri" id="bAbsDtc">Set ABS codes</button></div>
+   <div class="row" style="margin-top:8px"><button data-a="UDS">UDS</button><button data-a="KWP">KWP2000</button><button data-a="CLROK">Clear OK</button><button data-a="CLRSESS">Clear needs session 03</button><button data-a="CLRDENY">Clear refused (NRC 22)</button></div>
+   <div class="hint">Status (hex): AF = failing now + stored + lamp, 08 = stored only, 04 = pending.</div></div>
  </section>
 
  <section id="v-log" class="hide"><div class="card"><div class="label">Log</div><div class="log" id="log"></div></div></section>
@@ -169,8 +174,8 @@ function show(v){view=v;for(const s of ['scan','bus','sim','log'])$('v-'+s).clas
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{const m=b.dataset.m;
  if(m==='BRIDGE'&&!confirm('Bridge mode acknowledges frames on the bus and can transmit. Continue?'))return;
- if(m==='SIM'&&!confirm('Simulator mode answers as an ECU. Only on the bench, never on a vehicle. Continue?'))return;
- cmd('MODE,'+m);if(m==='SCAN')show('scan');else if(m==='SNIFF'||m==='BRIDGE')show('bus');else if(m==='SIM'){show('sim');if(!simSent)sendAllSim()}});
+ if((m==='SIM'||m==='SIMABS')&&!confirm('Simulator modes answer as a control module. Only on the bench, never on a vehicle. Continue?'))return;
+ cmd('MODE,'+m);if(m==='SCAN')show('scan');else if(m==='SNIFF'||m==='BRIDGE')show('bus');else if(m==='SIM'){show('sim');if(!simSent)sendAllSim()}else if(m==='SIMABS')show('sim')});
 $('baud').onchange=()=>cmd('BAUD,'+$('baud').value);
 $('addr').onchange=()=>cmd('ADDR,'+$('addr').value);
 // ---------------- Scanner
@@ -253,6 +258,9 @@ $('bSimAll').onclick=sendAllSim;
 document.querySelectorAll('button[data-p]').forEach(b=>b.onclick=()=>{const p=PRESET[b.dataset.p];SIM.forEach(s=>{if(s[0] in p){$('sr'+s[0]).value=p[s[0]];simLabel(s);simSend(s)}})});
 $('bSimDtc').onclick=()=>{const l=$('simDtc').value.trim().toUpperCase().split(/[\s,]+/).filter(x=>x);
  if(l.some(x=>!/^[PCBU][0-3][0-9A-F]{3}$/.test(x))){toast('DTCs look like P0113');return}if(l.length>6){toast('Up to 6 DTCs');return}cmd('SIMDTC'+(l.length?','+l.join(','):''))};
+$('bAbsDtc').onclick=()=>{const l=$('absDtc').value.trim().toUpperCase().split(/[\s,]+/).filter(x=>x);
+ if(l.some(x=>!/^[PCBU][0-3][0-9A-F]{3}(-[0-9A-F]{1,2}(-[0-9A-F]{1,2})?)?$/.test(x))){toast('ABS codes look like C0200-31-AF');return}if(l.length>6){toast('Up to 6 codes');return}cmd('SIMABS'+(l.length?','+l.join(','):''))};
+document.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>cmd('ABSOPT,'+b.dataset.a));
 // ---------------- Status / log
 const EF=[[0x20,'BUS-OFF'],[0x10,'TX passive'],[0x08,'RX passive'],[0x04,'TX warning'],[0x02,'RX warning'],[0x40,'RX0 overflow'],[0x80,'RX1 overflow']];
 function node(id,c){$(id).className='node '+c}
@@ -261,7 +269,7 @@ function renderStatus(){const s=S,ph=PHASE[s.phase]||[s.phase,'dim'];
  node('nEsp','on');node('nNano',s.nano?'on':'off');node('nBus',!s.nano?'':s.phase==='RUN'?'on':s.phase==='OFF'||s.phase==='NOBUS'?'off':'mid');
  $('bridge').classList.toggle('hide',s.mode!=='BRIDGE');
  const ef=EF.filter(e=>s.eflg&e[0]).map(e=>e[1]).join(', ');
- const txt=s.mode==='SIM'&&s.phase==='RUN'?'Simulating ECU':s.mode==='SNIFF'&&s.phase==='RUN'?'Listening (silent, no ACK)':s.mode==='BRIDGE'&&s.phase==='RUN'?'Bridge (ACKs frames, TX allowed)':ph[0];
+ const txt=s.mode==='SIM'&&s.phase==='RUN'?'Simulating ECU':s.mode==='SIMABS'&&s.phase==='RUN'?'Simulating ABS module':s.mode==='SNIFF'&&s.phase==='RUN'?'Listening (silent, no ACK)':s.mode==='BRIDGE'&&s.phase==='RUN'?'Bridge (ACKs frames, TX allowed)':ph[0];
  $('strip').innerHTML=!s.nano?'<span class="bad">No data from the Nano.</span> Check Nano D9 &rarr; divider &rarr; ESP32 GPIO16, and GND.':
   '<span>Mode <b>'+s.mode+'</b></span><span class="'+ph[1]+'">'+esc(txt)+'</span><span>Bit rate <b>'+(s.kbps?s.kbps+' kbps':'-')+'</b></span>'+(s.mode==='SCAN'&&s.addr?'<span>IDs <b>'+s.addr+'-bit</b></span>':'')+
   '<span>Frames rx <b>'+s.rx+'</b></span><span>TX ok/fail <b>'+s.txOk+'/'+s.txFail+'</b></span><span>TEC/REC <b>'+s.tec+'/'+s.rec+'</b></span>'+(ef?'<span class="bad">'+ef+'</span>':'')+
