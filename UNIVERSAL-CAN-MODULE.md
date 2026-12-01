@@ -42,7 +42,7 @@ The crystal must be **8.000 MHz** (as on your modules). For a 16 MHz module, cha
 | Nano | ESP32 |
 |------|-------|
 | D9 (TX) -> **10k** -> GPIO16 (RX2), with **20k** from GPIO16 to GND | 5 V -> 3.3 V divider |
-| D8 (RX) <- GPIO17 (TX2), direct | 3.3 V is a valid HIGH for the Nano |
+| D8 (RX) <- GPIO4 (TX2), direct | 3.3 V is a valid HIGH for the Nano. (GPIO17 before: it would not pull low on the bench board.) |
 | GND | GND |
 
 ### 4.0" SPI TFT (ST7796S 480 x 320 + XPT2046 touch) -> ESP32
@@ -70,7 +70,7 @@ Same wiring as the ReceiverV2 / ESP32_Touch_Games panel. None of these pins touc
 |---|---|
 | CLK (A) | GPIO13 |
 | DT (B) | GPIO14 |
-| SW | GPIO4 |
+| SW | GPIO22 (GPIO4 is the Nano link TX) |
 | + | 3V3 (**not** 5 V: the ESP32 inputs are 3.3 V) |
 | GND | GND |
 
@@ -190,7 +190,7 @@ You can also type commands into the Nano's USB Serial Monitor (115200, newline),
 | TEC climbs steadily, TX fail grows, no answers | Bus wiring (CAN-H / CAN-L swapped?), wrong bit rate, nothing else on the bus, or the J1 terminator missing on a 2-node bench |
 | "No traffic at any bit rate" on a car | Normal for cars with a gateway: Scan still works (it sends a request). Check ignition ON. |
 | "No data from the Nano" on the page | Nano D9 -> divider -> GPIO16, GND |
-| Commands time out | ESP32 GPIO17 -> Nano D8 |
+| Commands time out | ESP32 GPIO4 -> Nano D8; D8 must swing to about 0 V (a weak pin stopping at 2.7 V looks the same) |
 | TFT white | Flash at 40 MHz DIO; check RESET GPIO26, DC GPIO25, CS GPIO27 |
 | TFT colours inverted | Set `cfg.invert = false` in CanDisplay.h (other panel version) |
 | Touch hits the wrong button | CAL on the INFO tab (or hold the screen at start-up) |

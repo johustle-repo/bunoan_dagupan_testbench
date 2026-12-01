@@ -19,10 +19,10 @@
 //   press   tab bar: go into the page      page: activate              editing: confirm
 //   hold    back to the tab bar (0.6 s)
 //   CLEAR DTC, BRIDGE and SIM need a second press (or tap) within 3 s.
-//   CLK -> GPIO13, DT -> GPIO14, SW -> GPIO4, + -> 3V3, GND -> GND
+//   CLK -> GPIO13, DT -> GPIO14, SW -> GPIO22, + -> 3V3, GND -> GND
 //
 // Wiring: same as the ReceiverV2 4.0" panel (ESP32_Touch_Games wiring). The
-// display and touch share VSPI; nothing overlaps the Nano link on GPIO16/17.
+// display and touch share VSPI; nothing overlaps the Nano link on GPIO16/4.
 //   TFT VCC -> 5V (VIN)       TFT LED -> 3V3        GND -> GND
 //   CS -> GPIO27   RESET -> GPIO26   DC/RS -> GPIO25
 //   SDI (MOSI) + T_DIN -> GPIO23   SCK + T_CLK -> GPIO18   SDO (MISO) + T_DO -> GPIO19
@@ -49,7 +49,7 @@ constexpr uint32_t SPI_HZ = 27000000;  // Most ST7796S also run at 40 MHz.
 
 // Rotary encoder (KY-040 style). The ESP32's internal pull-ups are used, so
 // a bare encoder works too. GPIO32 is left free: T_IRQ may still be wired there.
-constexpr int8_t PIN_ENC_CLK = 13, PIN_ENC_DT = 14, PIN_ENC_SW = 4;
+constexpr int8_t PIN_ENC_CLK = 13, PIN_ENC_DT = 14, PIN_ENC_SW = 22;  // GPIO4 is the Nano link TX.
 constexpr int8_t ENC_COUNTS_PER_DETENT = 4;  // 2 for encoders with half-step detents.
 constexpr bool ENC_REVERSE = false;          // true if clockwise moves backwards.
 constexpr uint32_t LONG_PRESS_MS = 600;

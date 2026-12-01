@@ -11,7 +11,8 @@
 //
 // Wiring (ESP32 WROOM-32 DevKit, same as the OBD-II bench):
 //   GPIO16 (RX2) <- 20k to GND, 10k from the Nano's D9  (5 V -> 3.3 V)
-//   GPIO17 (TX2) -> Nano D8 (direct; 3.3 V is a valid HIGH for the Nano)
+//   GPIO4  (TX2) -> Nano D8 (direct; 3.3 V is a valid HIGH for the Nano).
+//                   Was GPIO17: GPIO17 on the bench board cannot pull low.
 //   GND          -- Nano GND
 //   5V / VIN     from the module's 5 V supply (or USB on the bench)
 // 4.0" SPI TFT (ST7796S + XPT2046 touch), see CanDisplay.h:
@@ -36,7 +37,7 @@
 #include "page.h"
 
 constexpr int PIN_RX2 = 16;
-constexpr int PIN_TX2 = 17;
+constexpr int PIN_TX2 = 4;
 constexpr uint32_t LINK_BAUD = 38400;      // 115200 if the Nano is built with LINK_HW 1.
 constexpr uint32_t NANO_STALE_MS = 1500;   // No line for this long = Nano offline.
 constexpr uint8_t CMD_TRIES = 8;           // Windows (100 ms apart) before giving up.
@@ -173,7 +174,7 @@ void onWindow() {  // Lock held.
     out.startMs = millis();
   }
   if (!out.active) return;
-  if (out.tries >= CMD_TRIES) { failOutstanding("no answer from the Nano (check ESP32 GPIO17 -> Nano D8)"); return; }
+  if (out.tries >= CMD_TRIES) { failOutstanding("no answer from the Nano (check ESP32 GPIO4 -> Nano D8)"); return; }
   sendOutstanding();
 }
 
@@ -550,7 +551,7 @@ void setup() {
   nextSeq = esp_random() % 250 + 1;  // After a reboot, don't reuse the Nano's last sequence number.
   Serial2.setRxBufferSize(2048);
   Serial2.begin(LINK_BAUD, SERIAL_8N1, PIN_RX2, PIN_TX2);
-  Serial.println("# ESP32 UNIVERSAL CAN MODULE (Nano on GPIO16 RX / GPIO17 TX)");
+  Serial.println("# ESP32 UNIVERSAL CAN MODULE (Nano on GPIO16 RX / GPIO4 TX)");
 
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASS);
