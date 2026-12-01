@@ -1,26 +1,20 @@
-// ABS reading history: every finished code read and every clear, newest
-// first, saved in NVS ("abshist") so it survives power-off. Each entry has
-// the phone's date / time when the page has sent it (/api/time), and always
-// the boot number + seconds since that boot (the ESP32 has no clock).
+// History of every code read and clear, newest first, saved in NVS
+// ("abshist" / "h") so it survives power-off. Each entry has the phone's date
+// when the page has sent it (/api/time), else the power-on number.
 //
-// Included by EspAbsCan.ino after the state and event(). parseLine() calls
-// histAddRead() / histAddClear() with the lock held; loop() calls
-// histService(), which saves outside the lock.
+// One line per entry:  <R|C>|<epoch>|<boot>|<brand>|<count>|<code-ftb,...>
 #pragma once
 
 constexpr int HIST_MAX = 25;
-constexpr int HIST_CODES = 16;       // Codes kept per entry.
+constexpr int HIST_CODES = 12;       // Codes kept per entry.
 constexpr size_t HIST_BYTES = 3800;  // NVS strings must stay under 4000 bytes.
 
 struct HistEntry {
   char kind = 'R';     // 'R' read, 'C' clear.
   uint32_t epoch = 0;  // Unix time, 0 = unknown.
   uint16_t boot = 0;
-  uint32_t sec = 0;
-  char proto = '?';
-  String module, note;
-  String codes;        // "C0035.1C.2F,U0100..08" (code.ftb.status, blank = none)
-  int count = 0;       // Codes in the read (may be more than kept).
+  int brand = 0, count = 0;
+  String codes;        // "C0035-1C,U0100-87"
 };
 
 HistEntry hist[HIST_MAX];
@@ -28,57 +22,23 @@ int histCount = 0;
 uint16_t bootNo = 0;
 uint32_t histSeq = 0;  // Grows with each change.
 
-HistEntry histNow(char kind) {
+void histAdd(char kind) {  // Lock held.
   HistEntry e;
   e.kind = kind;
   e.epoch = nowEpoch();
   e.boot = bootNo;
-  e.sec = millis() / 1000;
-  e.module = st.req + "/" + st.resp;
-  e.note = note;
-  e.proto = st.proto;
-  return e;
-}
-
-void histPush(const HistEntry& e) {
+  e.brand = brand;
+  if (kind == 'R') {
+    e.count = nDtc;
+    for (int i = 0; i < nDtc && i < HIST_CODES; i++) {
+      if (i) e.codes += ',';
+      e.codes += dtcs[i].code + "-" + dtcs[i].ftb;
+    }
+  }
   for (int i = min(histCount, HIST_MAX - 1); i > 0; i--) hist[i] = hist[i - 1];
   hist[0] = e;
   if (histCount < HIST_MAX) histCount++;
   histSeq++;
-}
-
-void histAddRead() {  // Lock held, after a DE line.
-  HistEntry e = histNow('R');
-  e.proto = dtcProto;
-  e.module = dtcModule;
-  e.count = nDtc;
-  for (int i = 0; i < nDtc && i < HIST_CODES; i++) {
-    if (i) e.codes += ',';
-    e.codes += dtcs[i].code + "." + dtcs[i].ftb + "." + dtcs[i].status;
-  }
-  histPush(e);
-}
-
-void histAddClear() {  // Lock held.
-  histPush(histNow('C'));
-}
-
-String histLine(const HistEntry& e) {
-  String s;
-  s += e.kind; s += '|'; s += e.epoch; s += '|'; s += e.boot; s += '|'; s += e.sec; s += '|';
-  s += e.proto; s += '|'; s += e.module; s += '|'; s += e.note; s += '|'; s += e.count; s += '|'; s += e.codes;
-  s += '\n';
-  return s;
-}
-
-String histSerialize() {  // Lock held. Newest first, as many as fit.
-  String s;
-  for (int i = 0; i < histCount; i++) {
-    const String l = histLine(hist[i]);
-    if (s.length() + l.length() > HIST_BYTES) break;
-    s += l;
-  }
-  return s;
 }
 
 void histBegin() {
@@ -86,76 +46,73 @@ void histBegin() {
   p.begin("abshist", false);
   bootNo = p.getUShort("boot", 0) + 1;
   p.putUShort("boot", bootNo);
-  const String s = p.getString("log", "");
+  p.remove("log");  // Older format.
+  p.remove("note");
+  const String s = p.getString("h", "");
   p.end();
-  histCount = 0;
   for (int a = 0; a < int(s.length()) && histCount < HIST_MAX;) {
     int b = s.indexOf('\n', a);
     if (b < 0) b = s.length();
-    String f[9];
-    int n = 0;
-    for (int x = a; n < 9;) {
-      int y = s.indexOf('|', x);
-      if (y < 0 || y > b || n == 8) y = b;  // The last field (codes) runs to the end of the line.
-      f[n++] = s.substring(x, y);
-      if (y >= b) break;
+    const String l = s.substring(a, b);
+    a = b + 1;
+    String f[6];
+    int n = 0, x = 0;
+    for (; n < 5; n++) {
+      const int y = l.indexOf('|', x);
+      if (y < 0) break;
+      f[n] = l.substring(x, y);
       x = y + 1;
     }
-    if (n == 9 && (f[0] == "R" || f[0] == "C")) {
-      HistEntry& e = hist[histCount++];
-      e.kind = f[0][0];
-      e.epoch = strtoul(f[1].c_str(), nullptr, 10);
-      e.boot = f[2].toInt();
-      e.sec = strtoul(f[3].c_str(), nullptr, 10);
-      e.proto = f[4].length() ? f[4][0] : '?';
-      e.module = f[5];
-      e.note = f[6];
-      e.count = f[7].toInt();
-      e.codes = f[8];
-    }
-    a = b + 1;
+    if (n < 5 || (f[0] != "R" && f[0] != "C")) continue;
+    HistEntry& e = hist[histCount++];
+    e.kind = f[0][0];
+    e.epoch = strtoul(f[1].c_str(), nullptr, 10);
+    e.boot = f[2].toInt();
+    e.brand = f[3].toInt();
+    e.count = f[4].toInt();
+    e.codes = l.substring(x);
   }
-  Serial.printf("# Boot %u, %d history entr%s loaded\n", bootNo, histCount, histCount == 1 ? "y" : "ies");
+  Serial.printf("# Boot %u, %d history entries\n", bootNo, histCount);
 }
 
-void histService() {
+void histSave() {  // Called from loop(): writes flash outside the lock.
   static uint32_t savedSeq = 0;
-  String toSave;
+  String s;
   {
     Guard g;
     if (histSeq == savedSeq) return;
     savedSeq = histSeq;
-    toSave = histSerialize();
+    for (int i = 0; i < histCount; i++) {
+      const HistEntry& e = hist[i];
+      const String l = String(e.kind) + "|" + e.epoch + "|" + e.boot + "|" + e.brand + "|" + e.count + "|" + e.codes + "\n";
+      if (s.length() + l.length() > HIST_BYTES) break;
+      s += l;
+    }
   }
   Preferences p;
   p.begin("abshist", false);
-  p.putString("log", toSave);
+  p.putString("h", s);
   p.end();
 }
 
 void handleHistory() {
   String j;
-  j.reserve(6000);
+  j.reserve(4000);
   {
     Guard g;
-    j += "{\"boot\":"; j += bootNo;
-    j += ",\"seq\":"; j += histSeq;
-    j += ",\"h\":[";
+    j += "[";
     for (int i = 0; i < histCount; i++) {
       const HistEntry& e = hist[i];
       if (i) j += ',';
       j += "{\"k\":\""; j += e.kind;
       j += "\",\"e\":"; j += e.epoch;
       j += ",\"b\":"; j += e.boot;
-      j += ",\"s\":"; j += e.sec;
-      j += ",\"p\":\""; j += e.proto;
-      j += "\",\"m\":"; jsonStr(j, e.module);
-      j += ",\"n\":"; jsonStr(j, e.note);
-      j += ",\"cnt\":"; j += e.count;
+      j += ",\"m\":"; j += e.brand;
+      j += ",\"n\":"; j += e.count;
       j += ",\"c\":"; jsonStr(j, e.codes);
       j += '}';
     }
-    j += "]}";
+    j += "]";
   }
   server.send(200, "application/json", j);
 }
@@ -165,7 +122,6 @@ void handleHistoryClear() {
     Guard g;
     histCount = 0;
     histSeq++;
-    event(LV_INFO, "History deleted");
   }
   server.send(200, "application/json", "{\"ok\":true}");
 }

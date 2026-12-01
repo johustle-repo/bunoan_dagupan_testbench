@@ -1,41 +1,38 @@
 # ABS CAN Tester (Nano + MCP2515 + ESP32 web dashboard)
 
-This is a copy of the Universal CAN Module (`UNIVERSAL-CAN-MODULE.md`), cut down to one job: reading
-and clearing the fault codes of a vehicle's **ABS module** over CAN. It has no screen on the module.
-Everything is shown on a phone web dashboard served by the ESP32.
+Reads and clears the fault codes of a vehicle's **ABS module** over CAN (UDS). It has no screen:
+everything is on a phone web page served by the ESP32.
 
 | Part | Sketch | Board / FQBN |
 |---|---|---|
 | CAN side | `arduino-nano/NanoAbsCan` | Arduino Nano, `arduino:avr:nano:cpu=atmega328` (or `atmega328old`) |
 | Web side | `esp32-can/EspAbsCan` (+ `page.h`, `AbsHistory.h`) | ESP32 Dev Module, `esp32:esp32:esp32` |
 
-Libraries: `mcp_can` (coryjfowler) for the Nano. The ESP32 needs no extra libraries.
+Library for the Nano: `mcp_can` (coryjfowler). The ESP32 needs none.
 
 ## Wiring
-
-The wiring is the same as the Universal CAN Module, so the same hardware runs either firmware.
 
 | From | To |
 |---|---|
 | OBD pin 6 / 14 | MCP2515 CAN-H / CAN-L |
 | MCP2515 CS, SI, SO, SCK, INT | Nano D10, D11, D12, D13, D2 |
 | Nano D9 | 10k → ESP32 GPIO16, 20k GPIO16 → GND |
-| ESP32 GPIO17 | Nano D8 |
+| ESP32 GPIO17 | Nano D8 (plain wire) |
 | GND | shared by all |
+
+On a car, take the J1 jumper off the MCP2515 board (the car already has its two 120 Ω terminators).
 
 ## Using it
 
-1. Join the Wi-Fi network **ABS-CAN-Tester** (password `ECUdemo2026`) and open http://192.168.4.1/.
-2. Turn the ignition ON with the engine OFF.
-3. Pick the vehicle make, or *All makes*, and press **Find ABS module**.
-4. Press **Read codes**. For each code the page shows:
-   - the code and its fault type (UDS failure-type byte)
-   - its usual meaning
-   - its state: Active now, Stored, Pending, Lamp on
-5. **Clear codes** asks for confirmation, clears the codes, then reads them again.
-6. The **History** tab lists every read and clear, with a search box, CSV export and Delete all.
-   History is kept in flash (NVS `abshist`, last 25 entries). Dates come from the phone's clock. When no phone
-   time is available, an entry shows the power-on number instead.
+1. Join the Wi-Fi **ABS-CAN-Tester** (password `ECUdemo2026`) and open http://192.168.4.1/.
+2. Ignition ON, engine OFF. The page looks for the ABS module by itself.
+3. Press **Read codes**. Each code shows its usual meaning, the fault type and its state (Active now, Stored,
+   Pending, Lamp on).
+4. Repair, then press **Clear codes**. The tester reads again: a code that comes back is still failing.
+5. **History** lists every read and clear (last 25, kept in flash). Dates come from the phone's clock, or show
+   the power-on number.
+
+If nothing is found, open **Advanced** and pick the vehicle make or the CAN speed.
 
 ## ABS module IDs
 
@@ -48,18 +45,14 @@ The wiring is the same as the Universal CAN Module, so the same hardware runs ei
 | 5 | Ford / Mazda | 760 → 768 |
 | 6 | VW / Audi / Skoda / Seat | 713 → 77D |
 
-IDs vary by model and year. For anything else, use **Custom IDs** on the page (the `TGT` command).
-
 ## Protocol
 
-- **Find:** with the speed on Auto, the tester listens first (it sends nothing) to detect the bit rate.
-  It then sends Tester Present (3E 00) to each candidate module. Any answer, positive or negative, counts
-  as a module found.
-- **Read:** sends UDS 19 02 FF. The tester keeps only codes whose status has bit 0/1/2/3/7 set, because
-  "test not completed" bits alone are not faults.
-  - If the module answers NRC 11, the tester falls back to KWP2000 18 00 FF 00, then to 13.
-  - If it answers NRC 22 or 7E/7F, the tester opens session 10 03 once and asks again.
-- **Clear:** sends UDS 14 FF FF FF (or KWP 14 FF 00 for older modules), then reads the codes again.
-- At power-up the MCP2515 is listen-only. Nothing is sent until **Find** or **Custom IDs** is used.
+- **Find:** with the speed on Auto the tester first only listens (500, 250, 125, 1000 kbps) to learn the bit
+  rate, then sends Tester Present (3E 00) to each make's ABS ID and stops at the first answer.
+- **Read:** UDS 19 02 FF. Codes whose status has none of bits 0/1/2/3/7 set are not shown.
+- **Clear:** UDS 14 FF FF FF, then read again.
+- NRC 22 / 7E / 7F: the tester opens the extended session (10 03) once and retries.
+- Only UDS is supported. Older modules that use KWP2000 answer "not supported".
+- At power-up the MCP2515 is listen-only; nothing is sent until a search.
 
-The Nano↔ESP32 link format is described at the top of `NanoAbsCan.ino`.
+The Nano ↔ ESP32 link format is described at the top of `NanoAbsCan.ino`.

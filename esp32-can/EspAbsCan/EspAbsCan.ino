@@ -1,26 +1,21 @@
 // ESP32 ABS CAN Tester (Wi-Fi / web dashboard side)
 //
-// A copy of the Universal CAN Module's ESP32 side (EspUniversalCan), cut down
-// to the ABS tester: no TFT, everything is on the phone web dashboard. The
-// Nano (arduino-nano/NanoAbsCan) talks to the ABS module through the MCP2515;
-// this ESP32 keeps the results and serves the page:
-//   - find the ABS module (by make, all makes, or custom CAN IDs)
-//   - read the ABS fault codes (DTCs) with status and plain-language meaning
-//   - clear them (confirmation first), then read again
-//   - history of every read and clear, saved in flash (NVS "abshist")
+// The Nano (arduino-nano/NanoAbsCan) talks to the ABS module through the
+// MCP2515. This ESP32 keeps the results and serves the phone dashboard:
+// find the ABS module, read its fault codes, clear them, and a history of
+// every read and clear saved in flash (NVS "abshist").
 //
 //   ABS module --CAN--> MCP2515 + Nano --38400--> this ESP32 --Wi-Fi--> phone
 //
-// Wiring (ESP32 WROOM-32 DevKit, same as the Universal CAN Module):
+// Wiring (ESP32 WROOM-32 DevKit):
 //   GPIO16 (RX2) <- 20k to GND, 10k from the Nano's D9  (5 V -> 3.3 V)
 //   GPIO17 (TX2) -> Nano D8
 //   GND          -- Nano GND
 //
 // Wi-Fi: join "ABS-CAN-Tester" (password ECUdemo2026), open http://192.168.4.1/
-//   /api/state            status, modules, DTCs, log (JSON)
-//   /api/cmd?q=<cmd>      queue a Nano command: FIND,1  READ  CLEAR  TGT,7B0,7B8  BAUD,500
-//   /api/history          reading history (JSON); POST /api/history/clear empties it
-//   /api/note?v=<text>    vehicle note saved with the next history entries
+//   /api/state            status, module, codes, last message (JSON)
+//   /api/cmd?q=<cmd>      FIND,<0-6>  READ  CLEAR  BAUD,AUTO|500|250|125|1000
+//   /api/history          history (JSON); POST /api/history/clear empties it
 //   /api/time?t=<unix s>  the phone's clock (the ESP32 has none), for history dates
 //
 // Board: "ESP32 Dev Module" (esp32 core 3.x). No extra libraries.
@@ -33,14 +28,10 @@
 
 constexpr int PIN_RX2 = 16;
 constexpr int PIN_TX2 = 17;
-constexpr uint32_t LINK_BAUD = 38400;
 constexpr uint32_t NANO_STALE_MS = 1500;
 constexpr uint8_t CMD_TRIES = 8;
-constexpr uint32_t CMD_GIVEUP_MS = 3000;
 constexpr int MAX_DTC = 40;
-constexpr int MAX_MODS = 6;
-constexpr uint8_t LOG_SIZE = 30;
-constexpr uint8_t QUEUE_SIZE = 8;
+constexpr uint8_t QUEUE_SIZE = 4;
 const char* AP_SSID = "ABS-CAN-Tester";
 const char* AP_PASS = "ECUdemo2026";
 
@@ -53,275 +44,161 @@ struct Guard {
 WebServer server(80);
 
 // ------------------------------ State ---------------------------------------
-struct Status {
-  String phase = "?", req = "-", resp = "-";
-  char proto = '?';
-  int kbps = 0, tec = 0, rec = 0, eflg = 0;
-  uint32_t rx = 0, txOk = 0, txFail = 0, ms = 0;
-} st;
-int busKbps = -1;  // Last BUS line: found bit rate, 0 = silent, -1 = none yet.
+String phase = "?", modReq = "-", modResp = "-";
+int kbps = 0;
+uint32_t rxFrames = 0, lastLineMs = 0, linkLines = 0, linkBad = 0;
 
-struct Module { int brand = 0; String req, resp; int kbps = 0; };
-Module mods[MAX_MODS];
-int nMods = 0;
-bool finding = false;   // A FIND was sent and FEND has not come yet.
-int findResult = -1;    // FEND count of the last search, -1 = none yet.
+int brand = 0;          // Make of the module FIND found (1-6), 0 = none.
+bool finding = false;   // FIND sent, FEND not back yet.
+int findResult = -1;    // -1 not searched yet, 0 nothing found, 1 found.
 
 struct Dtc { String code, ftb, status; };
-Dtc dtcs[MAX_DTC], incoming[MAX_DTC];
+Dtc dtcs[MAX_DTC];
 int nDtc = 0, nIncoming = 0;
-bool dtcValid = false, collecting = false, dtcTrunc = false, inTrunc = false;
-char dtcProto = '?', inProto = '?';
-int dtcSkipped = 0, inSkipped = 0;
-uint32_t dtcMs = 0;
-String dtcModule;  // "7B0/7B8" the codes came from.
-uint32_t readSeq = 0, clearSeq = 0;  // Grow with each finished read / clear.
+bool dtcValid = false, collecting = false, dtcTrunc = false;
+uint32_t readSeq = 0;
 
-String note;                 // Vehicle note from the page.
-int64_t epochOffset = 0;     // Unix seconds - millis()/1000, 0 = clock unknown.
+int64_t epochOffset = 0;  // Unix seconds - millis()/1000, 0 = clock unknown.
 
-uint32_t linkLines = 0, linkBad = 0, lastLineMs = 0;
-
-// The latest thing the user should see (result of a button press).
-struct Banner { uint32_t seq = 0; int level = 0; String text; } banner;
-
-// ------------------------------ Log -----------------------------------------
+// The last thing the user should see.
+struct Message { uint32_t seq = 0; int level = 0; String text; } msg;
 enum Level : uint8_t { LV_INFO, LV_OK, LV_WARN, LV_BAD };
-struct LogEntry { uint32_t ms; Level level; String text; };
-LogEntry logBuf[LOG_SIZE];
-uint8_t logHead = 0, logCount = 0;
 
-void event(Level level, const String& text) {  // Lock held.
-  logBuf[logHead] = {millis(), level, text};
-  logHead = (logHead + 1) % LOG_SIZE;
-  if (logCount < LOG_SIZE) logCount++;
+void tell(Level level, const String& text) {  // Lock held.
+  msg.seq++;
+  msg.level = level;
+  msg.text = text;
   Serial.println("# " + text);
 }
 
-void tell(Level level, const String& text) {  // Lock held. Log + banner on the page.
-  event(level, text);
-  banner.seq++;
-  banner.level = level;
-  banner.text = text;
+void jsonStr(String& j, const String& s) {
+  j += '"';
+  for (char c : s) {
+    if (c == '"' || c == '\\') j += '\\';
+    if (c >= 32 && c <= 126) j += c;
+  }
+  j += '"';
 }
-
-void jsonStr(String& j, const String& s);
 
 uint32_t nowEpoch() { return epochOffset ? uint32_t(epochOffset + millis() / 1000) : 0; }
 
 #include "AbsHistory.h"
 
-// ------------------------------ Commands ------------------------------------
+// ------------------------------ Commands to the Nano ------------------------
 String queue[QUEUE_SIZE];
 uint8_t qHead = 0, qCount = 0;
-struct Outstanding { bool active = false; String text; int seq = 0; uint8_t tries = 0; uint32_t startMs = 0; } out;
+struct Outstanding { bool active = false; String text; int seq = 0; uint8_t tries = 0; } out;
 int nextSeq = 1;
 
-String cmdName(const String& c) {
-  const int a = c.indexOf(',');
-  return a < 0 ? c : c.substring(0, a);
-}
-
-bool enqueue(const String& c) {  // Lock held.
-  const String key = cmdName(c);
-  if (key == "BAUD" || key == "TGT")  // A newer setting replaces a queued one.
-    for (uint8_t i = 0; i < qCount; i++) {
-      String& q = queue[(qHead + i) % QUEUE_SIZE];
-      if (cmdName(q) == key) { q = c; return true; }
-    }
-  if (qCount >= QUEUE_SIZE) return false;
-  queue[(qHead + qCount) % QUEUE_SIZE] = c;
-  qCount++;
-  return true;
-}
-
-uint8_t xorSum(const String& s) {
-  uint8_t sum = 0;
-  for (unsigned i = 0; i < s.length(); i++) sum ^= uint8_t(s[i]);
-  return sum;
-}
-
-void sendOutstanding() {
-  const String line = String(out.seq) + "," + out.text;
-  char tail[6];
-  snprintf(tail, sizeof(tail), "*%02X\n", xorSum(line));
-  Serial2.print(line);
-  Serial2.print(tail);
-  out.tries++;
-}
-
-void failOutstanding(const String& why) {
-  if (cmdName(out.text) == "FIND") finding = false;
-  tell(LV_BAD, "Command " + out.text + " failed: " + why);
+void cmdFailed(const String& why) {  // Lock held.
+  if (out.text.startsWith("FIND")) finding = false;
+  tell(LV_BAD, why);
   out.active = false;
 }
 
-void onWindow() {  // Lock held. The Nano just sent W.
+void onWindow() {  // Lock held. The Nano just sent W and listens for 30 ms.
   if (!out.active && qCount) {
-    out.active = true;
-    out.text = queue[qHead];
+    out = {true, queue[qHead], nextSeq, 0};
     qHead = (qHead + 1) % QUEUE_SIZE;
     qCount--;
-    out.seq = nextSeq;
     nextSeq = nextSeq >= 250 ? 1 : nextSeq + 1;
-    out.tries = 0;
-    out.startMs = millis();
   }
   if (!out.active) return;
-  if (out.tries >= CMD_TRIES) { failOutstanding("no answer from the Nano (check ESP32 GPIO17 -> Nano D8)"); return; }
-  sendOutstanding();
+  if (out.tries >= CMD_TRIES) { cmdFailed("The tester did not take the command (check ESP32 GPIO17 -> Nano D8)."); return; }
+  const String line = String(out.seq) + "," + out.text;
+  uint8_t sum = 0;
+  for (char c : line) sum ^= uint8_t(c);
+  Serial2.printf("%s*%02X\n", line.c_str(), sum);
+  out.tries++;
 }
 
 String errText(const String& code) {
-  if (code == "BUSY") return "the tester is still busy with the last job, wait a moment";
-  if (code == "NOMOD") return "no ABS module chosen yet: press Find ABS module first";
-  if (code == "NOCAN") return "the MCP2515 CAN board is not answering the Nano (SPI wiring / 5 V)";
-  if (code == "ARGS") return "bad value";
-  if (code == "UNKNOWN") return "unknown command (Nano firmware too old?)";
-  return code;
-}
-
-// ------------------------------ Link parsing --------------------------------
-int splitFields(char* s, char** f, int max) {
-  int n = 0;
-  f[n++] = s;
-  for (char* p = s; *p && n < max; p++)
-    if (*p == ',') { *p = '\0'; f[n++] = p + 1; }
-  return n;
+  if (code == "BUSY") return "The tester is still busy, wait a moment.";
+  if (code == "NOMOD") return "No ABS module found yet. Press Search again.";
+  if (code == "NOCAN") return "The CAN board (MCP2515) is not answering the Nano: check its SPI wiring and 5 V.";
+  return "The tester refused the command (" + code + ").";
 }
 
 const char* sidText(uint8_t sid) {
-  switch (sid) {
-    case 0x19: case 0x18: case 0x13: return "Read codes";
-    case 0x14: return "Clear codes";
-    case 0x10: return "Diagnostic session";
-    case 0x3E: return "Tester present";
-    default: return "Request";
-  }
+  return sid == 0x19 ? "Reading codes" : sid == 0x14 ? "Clearing codes" : "Opening the diagnostic session";
 }
 
 String nrcText(uint8_t nrc) {
   switch (nrc) {
-    case 0x10: return "general reject";
-    case 0x11: return "service not supported by this module";
-    case 0x12: return "sub-function not supported";
-    case 0x13: return "wrong message length";
-    case 0x21: return "module busy, try again";
+    case 0x11: case 0x12: return "this module does not support it (it may use an older protocol)";
+    case 0x21: return "the module is busy, try again";
     case 0x22: return "conditions not correct: ignition ON, engine OFF, vehicle stopped, then try again";
-    case 0x24: return "request sequence error";
     case 0x31: return "request out of range";
     case 0x33: return "security access denied (this module needs a dealer tool)";
     case 0x72: return "the module could not erase its memory";
-    case 0x7E: case 0x7F: return "not allowed in the current diagnostic session";
-    default: return "code " + String(nrc, HEX);
+    case 0x7E: case 0x7F: return "not allowed in this diagnostic session";
+    default: return "refused (code " + String(nrc, HEX) + ")";
   }
 }
 
+// ------------------------------ Link parsing --------------------------------
 void parseLine(char* line) {  // Lock held.
-  const uint32_t now = millis();
-  if (line[0] == '#') { event(LV_INFO, String("Nano: ") + (line[1] == ' ' ? line + 2 : line + 1)); return; }
-  char* f[16];
-  const int n = splitFields(line, f, 16);
+  if (line[0] == '#') { Serial.printf("# Nano: %s\n", line + (line[1] == ' ' ? 2 : 1)); return; }
+  char* f[8];
+  int n = 0;
+  f[n++] = line;
+  for (char* p = line; *p && n < 8; p++)
+    if (*p == ',') { *p = '\0'; f[n++] = p + 1; }
   const String k = f[0];
 
-  if (k == "ST" && n >= 12) {
-    st.phase = f[1];
-    st.kbps = atoi(f[2]);
-    st.tec = atoi(f[3]);
-    st.rec = atoi(f[4]);
-    st.eflg = strtol(f[5], nullptr, 16);
-    st.rx = strtoul(f[6], nullptr, 10);
-    st.txOk = strtoul(f[7], nullptr, 10);
-    st.txFail = strtoul(f[8], nullptr, 10);
-    if (st.phase != "FIND") {
-      st.req = f[9];
-      st.resp = f[10];
+  if (k == "ST" && n >= 6) {
+    phase = f[1];
+    kbps = atoi(f[2]);
+    if (phase != "FIND") {
+      modReq = f[3];
+      modResp = f[4];
+      if (modReq == "-") brand = 0;
     }
-    st.proto = f[11][0];
-    st.ms = now;
-  } else if (k == "BUS" && n >= 2) {
-    busKbps = atoi(f[1]);
-    event(busKbps ? LV_OK : LV_WARN, busKbps ? "CAN bus found at " + String(busKbps) + " kbps"
-                                             : String("No CAN traffic heard (ignition ON? CAN-H pin 6, CAN-L pin 14)"));
-  } else if (k == "MOD" && n >= 5) {
-    if (nMods < MAX_MODS) {
-      Module& m = mods[nMods++];
-      m.brand = atoi(f[1]);
-      m.req = f[2];
-      m.resp = f[3];
-      m.kbps = atoi(f[4]);
-    }
-    event(LV_OK, String("ABS module answered on ") + f[2] + " -> " + f[3] + " at " + f[4] + " kbps");
-  } else if (k == "FEND" && n >= 2) {
+    rxFrames = strtoul(f[5], nullptr, 10);
+  } else if (k == "FEND" && n >= 5) {
     finding = false;
-    findResult = atoi(f[1]);
-    if (findResult) tell(LV_OK, String("Found ") + findResult + " ABS module" + (findResult > 1 ? "s" : "") + ". Ready to read codes.");
-    else tell(LV_BAD, "No ABS module answered. Check: ignition ON, right make, CAN wiring. Or try Custom IDs.");
-  } else if (k == "DS" && n >= 5) {
+    brand = atoi(f[1]);
+    findResult = brand ? 1 : 0;
+    if (brand) tell(LV_OK, "ABS module found. Press Read codes.");
+    else tell(LV_BAD, rxFrames ? "No ABS module answered. Pick the vehicle make under Advanced and search again."
+                               : "No CAN traffic. Is the ignition ON and the tester plugged into the OBD port?");
+  } else if (k == "DS" && n >= 3) {
     collecting = true;
     nIncoming = 0;
-    inProto = f[1][0];
-    inSkipped = atoi(f[3]);
-    inTrunc = atoi(f[4]) != 0;
+    dtcTrunc = atoi(f[2]) != 0;
   } else if (k == "D" && n >= 4) {
-    if (collecting && nIncoming < MAX_DTC) {
-      Dtc& d = incoming[nIncoming++];
-      d.code = f[1];
-      d.ftb = strcmp(f[2], "-") ? f[2] : "";
-      d.status = strcmp(f[3], "-") ? f[3] : "";
-    }
-  } else if (k == "DE") {
-    if (!collecting) return;
+    if (collecting && nIncoming < MAX_DTC) dtcs[nIncoming++] = {f[1], f[2], f[3]};
+  } else if (k == "DE" && collecting) {
     collecting = false;
-    for (int i = 0; i < nIncoming; i++) dtcs[i] = incoming[i];
     nDtc = nIncoming;
-    dtcProto = inProto;
-    dtcSkipped = inSkipped;
-    dtcTrunc = inTrunc;
     dtcValid = true;
-    dtcMs = now;
-    dtcModule = st.req + "/" + st.resp;
     readSeq++;
-    histAddRead();
-    tell(nDtc ? LV_WARN : LV_OK, nDtc ? String(nDtc) + " ABS fault code" + (nDtc > 1 ? "s" : "") + " found"
-                                      : String("No ABS fault codes stored"));
+    histAdd('R');
+    tell(nDtc ? LV_WARN : LV_OK, nDtc ? String(nDtc) + " fault code" + (nDtc > 1 ? "s" : "") + " found."
+                                      : String("No fault codes. The ABS system is OK."));
   } else if (k == "CLR") {
-    clearSeq++;
-    histAddClear();
-    tell(LV_OK, "ABS codes cleared. Reading them again to check...");
+    histAdd('C');
+    tell(LV_OK, "Codes cleared. Checking again...");
   } else if (k == "NEG" && n >= 3) {
-    const uint8_t sid = strtoul(f[1], nullptr, 16), nrc = strtoul(f[2], nullptr, 16);
-    tell(LV_BAD, String(sidText(sid)) + " refused by the ABS module: " + nrcText(nrc));
+    tell(LV_BAD, String(sidText(strtoul(f[1], nullptr, 16))) + " failed: " + nrcText(strtoul(f[2], nullptr, 16)) + ".");
   } else if (k == "NORESP" && n >= 3) {
-    const uint8_t sid = strtoul(f[1], nullptr, 16);
-    tell(LV_BAD, String(sidText(sid)) + ": " +
-                     (strcmp(f[2], "NOACK") == 0 ? "nothing on the CAN bus acknowledged the request (wiring, ignition, bit rate?)"
-                                                 : "the ABS module did not answer (ignition ON? right module?)"));
+    tell(LV_BAD, String(sidText(strtoul(f[1], nullptr, 16))) + " failed: " +
+                     (strcmp(f[2], "NOACK") == 0 ? "nothing on the CAN bus answered (wiring or ignition?)."
+                                                 : "the ABS module did not answer (ignition ON?)."));
   } else if ((k == "ACK" || k == "ERR") && n >= 2) {
     if (!out.active || atoi(f[1]) != out.seq) return;
-    if (k == "ERR") {
-      if (cmdName(out.text) == "FIND") finding = false;
-      tell(LV_BAD, errText(n >= 3 ? String(f[2]) : String("?")));
-    } else {
-      event(LV_OK, "Nano: " + out.text + " OK");
-    }
+    if (k == "ERR") cmdFailed(errText(n >= 3 ? f[2] : "?"));
     out.active = false;
-  } else {
-    linkBad++;
   }
 }
 
-void checkLine(char* line, size_t len) {
-  for (size_t i = 0; i < len; i++)
-    if (line[i] < 32 || line[i] > 126) { Guard g; linkBad++; return; }
+void checkLine(char* line) {
   char* star = strrchr(line, '*');
-  if (!star) return;
-  if (strlen(star + 1) != 2 || !isxdigit(uint8_t(star[1])) || !isxdigit(uint8_t(star[2]))) { Guard g; linkBad++; return; }
   uint8_t sum = 0;
-  for (char* p = line; p < star; p++) sum ^= uint8_t(*p);
-  if (strtoul(star + 1, nullptr, 16) != sum) { Guard g; linkBad++; return; }
-  *star = '\0';
+  for (char* p = line; star && p < star; p++) sum ^= uint8_t(*p);
   Guard g;
+  if (!star || strlen(star + 1) != 2 || strtoul(star + 1, nullptr, 16) != sum) { linkBad++; return; }
+  *star = '\0';
   linkLines++;
   lastLineMs = millis();
   if (strcmp(line, "W") == 0) onWindow();
@@ -329,88 +206,47 @@ void checkLine(char* line, size_t len) {
 }
 
 void linkTask(void*) {
-  static char buf[160];
+  static char buf[128];
   size_t len = 0;
-  bool over = false;
   for (;;) {
     while (Serial2.available()) {
       const char c = Serial2.read();
-      if (c == '\r') continue;
       if (c == '\n') {
-        buf[len] = '\0';
-        if (over) { Guard g; linkBad++; }
-        else if (len) checkLine(buf, len);
+        buf[len < sizeof(buf) ? len : sizeof(buf) - 1] = '\0';
+        if (len && len < sizeof(buf)) checkLine(buf);
         len = 0;
-        over = false;
-      } else if (len < sizeof(buf) - 1) buf[len++] = c;
-      else over = true;
-    }
-    {
-      Guard g;
-      if (out.active && millis() - out.startMs > CMD_GIVEUP_MS + CMD_TRIES * 150UL)
-        failOutstanding("the Nano is not answering (no data on GPIO16?)");
+      } else if (c != '\r' && len < sizeof(buf)) {
+        buf[len++] = c;
+      }
     }
     vTaskDelay(1);
   }
 }
 
-// ------------------------------ JSON helpers --------------------------------
-void jsonStr(String& j, const String& s) {
-  j += '"';
-  for (unsigned i = 0; i < s.length(); i++) {
-    const char c = s[i];
-    if (c == '"' || c == '\\') { j += '\\'; j += c; }
-    else if (c >= 32 && c <= 126) j += c;
-  }
-  j += '"';
-}
-
 // ------------------------------ Web handlers --------------------------------
 void handleState() {
   String j;
-  j.reserve(5000);
+  j.reserve(3000);
   {
     Guard g;
-    const uint32_t now = millis();
-    const bool nano = lastLineMs && now - lastLineMs < NANO_STALE_MS;
+    const bool nano = lastLineMs && millis() - lastLineMs < NANO_STALE_MS;
+    const bool busy = out.active || qCount || finding || phase == "FIND" || phase == "LISTEN" || phase == "BUSY";
     j += "{\"nano\":"; j += nano ? "true" : "false";
-    j += ",\"phase\":"; jsonStr(j, st.phase);
-    j += ",\"kbps\":"; j += st.kbps;
-    j += ",\"bus\":"; j += busKbps;
-    j += ",\"tec\":"; j += st.tec;
-    j += ",\"rec\":"; j += st.rec;
-    j += ",\"eflg\":"; j += st.eflg;
-    j += ",\"rx\":"; j += st.rx;
-    j += ",\"txOk\":"; j += st.txOk;
-    j += ",\"txFail\":"; j += st.txFail;
-    j += ",\"req\":"; jsonStr(j, st.req);
-    j += ",\"resp\":"; jsonStr(j, st.resp);
-    j += ",\"proto\":"; jsonStr(j, String(st.proto));
-    j += ",\"linkLines\":"; j += linkLines;
-    j += ",\"linkBad\":"; j += linkBad;
-    j += ",\"busy\":"; j += (out.active || qCount || finding || st.phase == "FIND" || st.phase == "BUSY" || st.phase == "LISTEN") ? "true" : "false";
-    j += ",\"finding\":"; j += (finding || st.phase == "FIND" || st.phase == "LISTEN") ? "true" : "false";
-    j += ",\"findResult\":"; j += findResult;
-    j += ",\"clock\":"; j += epochOffset ? "true" : "false";
-    j += ",\"note\":"; jsonStr(j, note);
+    j += ",\"can\":"; j += phase != "OFF" ? "true" : "false";
+    j += ",\"busy\":"; j += busy ? "true" : "false";
+    j += ",\"finding\":"; j += (finding || phase == "FIND" || phase == "LISTEN") ? "true" : "false";
+    j += ",\"found\":"; j += findResult;
+    j += ",\"brand\":"; j += modReq != "-" ? brand : 0;
+    j += ",\"module\":"; jsonStr(j, modReq != "-" ? modReq + " / " + modResp : String(""));
+    j += ",\"kbps\":"; j += kbps;
     j += ",\"histSeq\":"; j += histSeq;
-    j += ",\"mods\":[";
-    for (int i = 0; i < nMods; i++) {
-      if (i) j += ',';
-      j += "{\"b\":"; j += mods[i].brand;
-      j += ",\"q\":"; jsonStr(j, mods[i].req);
-      j += ",\"r\":"; jsonStr(j, mods[i].resp);
-      j += ",\"k\":"; j += mods[i].kbps;
-      j += '}';
-    }
-    j += "],\"dtc\":";
+    j += ",\"msg\":{\"s\":"; j += msg.seq;
+    j += ",\"l\":"; j += msg.level;
+    j += ",\"t\":"; jsonStr(j, msg.text);
+    j += "},\"dtc\":";
     if (!dtcValid) j += "null";
     else {
-      j += "{\"a\":"; j += now - dtcMs;
-      j += ",\"seq\":"; j += readSeq;
-      j += ",\"p\":"; jsonStr(j, String(dtcProto));
-      j += ",\"m\":"; jsonStr(j, dtcModule);
-      j += ",\"skip\":"; j += dtcSkipped;
+      j += "{\"seq\":"; j += readSeq;
       j += ",\"trunc\":"; j += dtcTrunc ? "true" : "false";
       j += ",\"c\":[";
       for (int i = 0; i < nDtc; i++) {
@@ -419,34 +255,15 @@ void handleState() {
       }
       j += "]}";
     }
-    j += ",\"banner\":{\"s\":"; j += banner.seq;
-    j += ",\"l\":"; j += banner.level;
-    j += ",\"t\":"; jsonStr(j, banner.text);
-    j += "},\"log\":[";
-    for (uint8_t i = 0; i < logCount; i++) {
-      const LogEntry& e = logBuf[(logHead + LOG_SIZE - 1 - i) % LOG_SIZE];
-      if (i) j += ',';
-      j += "{\"a\":"; j += now - e.ms;
-      j += ",\"l\":"; j += int(e.level);
-      j += ",\"m\":"; jsonStr(j, e.text);
-      j += '}';
-    }
-    j += "]}";
+    j += '}';
   }
   server.send(200, "application/json", j);
 }
 
 bool allowedCommand(const String& c) {
-  if (c.length() == 0 || c.length() > 40) return false;
-  for (unsigned i = 0; i < c.length(); i++) {
-    const char ch = c[i];
-    if (!(isupper(ch) || isdigit(ch) || ch == ',')) return false;
-  }
-  static const char* names[] = {"PING", "BAUD", "FIND", "TGT", "READ", "CLEAR"};
-  const String name = cmdName(c);
-  for (const char* nm : names)
-    if (name == nm) return true;
-  return false;
+  if (c == "READ" || c == "CLEAR") return true;
+  if (c.length() == 6 && c.startsWith("FIND,") && c[5] >= '0' && c[5] <= '6') return true;
+  return c == "BAUD,AUTO" || c == "BAUD,500" || c == "BAUD,250" || c == "BAUD,125" || c == "BAUD,1000";
 }
 
 void handleCmd() {
@@ -457,31 +274,14 @@ void handleCmd() {
   bool ok;
   {
     Guard g;
-    ok = enqueue(c);
-    if (ok && cmdName(c) == "FIND") { nMods = 0; finding = true; findResult = -1; busKbps = -1; }
-    if (ok && (cmdName(c) == "FIND" || cmdName(c) == "TGT")) dtcValid = false;
-    if (!ok) event(LV_BAD, "Command queue full, dropped " + c);
+    ok = qCount < QUEUE_SIZE;
+    if (ok) {
+      queue[(qHead + qCount++) % QUEUE_SIZE] = c;
+      if (c.startsWith("FIND")) { finding = true; findResult = -1; }
+      if (c.startsWith("FIND") || c.startsWith("BAUD")) { dtcValid = false; brand = 0; }
+    }
   }
-  server.send(ok ? 200 : 503, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"err\":\"queue full\"}");
-}
-
-void handleNote() {
-  String v = server.arg("v");
-  String clean;
-  for (unsigned i = 0; i < v.length() && clean.length() < 40; i++) {
-    const char c = v[i];
-    if (c >= 32 && c <= 126 && c != '|' && c != '"' && c != '\\') clean += c;
-  }
-  clean.trim();
-  {
-    Guard g;
-    note = clean;
-  }
-  Preferences p;
-  p.begin("abshist", false);
-  p.putString("note", clean);
-  p.end();
-  server.send(200, "application/json", "{\"ok\":true}");
+  server.send(ok ? 200 : 503, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false,\"err\":\"busy\"}");
 }
 
 void handleTime() {
@@ -497,15 +297,9 @@ void setup() {
   Serial.begin(115200);
   lock = xSemaphoreCreateMutex();
   histBegin();
-  {
-    Preferences p;
-    p.begin("abshist", true);
-    note = p.getString("note", "");
-    p.end();
-  }
   nextSeq = esp_random() % 250 + 1;  // After a reboot, don't reuse the Nano's last sequence number.
-  Serial2.setRxBufferSize(2048);
-  Serial2.begin(LINK_BAUD, SERIAL_8N1, PIN_RX2, PIN_TX2);
+  Serial2.setRxBufferSize(1024);
+  Serial2.begin(38400, SERIAL_8N1, PIN_RX2, PIN_TX2);
   Serial.println("# ESP32 ABS CAN TESTER (Nano on GPIO16 RX / GPIO17 TX)");
 
   WiFi.mode(WIFI_AP);
@@ -517,7 +311,6 @@ void setup() {
   server.on("/api/cmd", handleCmd);
   server.on("/api/history", HTTP_GET, handleHistory);
   server.on("/api/history/clear", HTTP_POST, handleHistoryClear);
-  server.on("/api/note", handleNote);
   server.on("/api/time", handleTime);
   server.begin();
 
@@ -525,40 +318,18 @@ void setup() {
 }
 
 void loop() {
-  static uint32_t lastPrintMs = 0;
+  static uint32_t printMs = 0;
   server.handleClient();
-  histService();
-  if (millis() - lastPrintMs >= 2000) {
-    lastPrintMs = millis();
+  histSave();
+  if (millis() - printMs >= 2000) {
+    printMs = millis();
     Guard g;
-    const bool nano = lastLineMs && millis() - lastLineMs < NANO_STALE_MS;
-    if (!nano) {
-      // The Nano's TX idles HIGH and sends a line every 100 ms: count falling
-      // edges on GPIO16 for 220 ms to tell a missing wire from a hung Nano.
-      uint32_t samples = 0, high = 0, falls = 0;
-      bool last = true;
-      const uint32_t t0 = micros();
-      while (micros() - t0 < 220000) {
-        const bool v = (REG_READ(GPIO_IN_REG) >> PIN_RX2) & 1;
-        if (last && !v) falls++;
-        last = v;
-        high += v;
-        samples++;
-      }
-      const int pct = high * 100 / samples;
-      if (pct < 5)
-        Serial.printf("# No data from the Nano: GPIO16 stays LOW = no signal. D9 -> 10k -> GPIO16 open, or GND not shared\n");
-      else if (!falls)
-        Serial.printf("# No data from the Nano: GPIO16 stays HIGH, nothing toggles it. The wire is not on the Nano's D9, "
-                      "or the Nano is not sending (hung? reset it)\n");
-      else
-        Serial.printf("# No data from the Nano: GPIO16 toggles (%lu edges, %d%% high) but no valid lines: 38400 both "
-                      "sides? divider? noise?\n", (unsigned long)falls, pct);
-    } else {
-      Serial.printf("# %s %d kbps | module %s/%s %c | TEC %d REC %d | rx %lu | link lines %lu bad %lu\n",
-                    st.phase.c_str(), st.kbps, st.req.c_str(), st.resp.c_str(), st.proto, st.tec, st.rec,
-                    (unsigned long)st.rx, (unsigned long)linkLines, (unsigned long)linkBad);
-    }
+    if (!lastLineMs || millis() - lastLineMs > NANO_STALE_MS)
+      Serial.println("# No data from the Nano (check Nano D9 -> 10k -> GPIO16, 20k to GND, shared GND)");
+    else
+      Serial.printf("# %s %d kbps | module %s/%s | rx %lu | link lines %lu bad %lu\n", phase.c_str(), kbps,
+                    modReq.c_str(), modResp.c_str(), (unsigned long)rxFrames, (unsigned long)linkLines,
+                    (unsigned long)linkBad);
   }
   delay(1);
 }
