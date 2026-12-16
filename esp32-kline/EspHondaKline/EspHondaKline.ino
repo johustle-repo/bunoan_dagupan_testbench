@@ -1,15 +1,17 @@
-// ESP32 Honda K-line Tester (PGM-FI motorcycles, web dashboard)
+// ESP32 Honda K-line Tester (PGM-FI motorcycles, 2.4" TFT + web dashboard)
 //
 // Reads live engine data and fault codes from a Honda PGM-FI ECU (built
 // around the Wave 110i / 125i) over the K-line, clears fault codes, and dumps
-// raw data tables so other Honda ECUs can be mapped. No screen: a phone joins
-// the ESP32's Wi-Fi and opens the dashboard.
+// raw data tables so other Honda ECUs can be mapped. Shown on a 2.4" SPI TFT
+// (KlDisplay.h) and on a phone that joins the ESP32's Wi-Fi; TunerPro RT can
+// log it over USB (request byte 'L', packet layout above sendTunerPro()).
 //
 //   Bike 4-pin diag --K-line--> oJudge v1.1.1 transceiver --UART--> ESP32 --Wi-Fi--> phone
 //
 // Wiring (ESP32 WROOM-32 DevKit <-> oJudge v1.1.1):
 //   3V3    -> VCC        GND -> GND
-//   GPIO25 -> TX         GPIO26 <- RX         GPIO27 -> EN (HIGH = awake)
+//   GPIO4  -> TX         GPIO16 <- RX         GPIO13 -> EN (HIGH = awake)
+// 2.4" TFT: see KlDisplay.h (CS 27, DC 25, RST 26, VSPI 18/19/23, T_CS 33).
 // oJudge bike side <-> Honda 4-pin diagnostic connector:
 //   12V -> pin 4 (+12 V)   GND -> pin 1   K-LINE -> pin 2
 // See README.md in this folder.
@@ -19,9 +21,9 @@
 //   /api/raw            every table seen, raw bytes (JSON)
 //   /api/cmd?q=<cmd>    READ  CLEAR  SCAN  RECONNECT  DUMP,0|1
 // Serial 115200: r read codes, c clear codes, s scan all tables,
-//   d raw dump on/off, w reconnect.
+//   d raw dump on/off, w reconnect, L TunerPro packet.
 //
-// Board: "ESP32 Dev Module" (esp32 core 3.x). No extra libraries.
+// Board: "ESP32 Dev Module" (esp32 core 3.x). Library: LovyanGFX.
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -30,9 +32,9 @@
 #include "HondaData.h"
 #include "page.h"
 
-constexpr int PIN_KL_TX = 25;
-constexpr int PIN_KL_RX = 26;
-constexpr int PIN_KL_EN = 27;
+constexpr int PIN_KL_TX = 4;   // GPIO25-27 belong to the TFT.
+constexpr int PIN_KL_RX = 16;
+constexpr int PIN_KL_EN = 13;
 constexpr uint32_t RETRY_MS = 2500;
 constexpr uint8_t FAILS_TO_DROP = 5;
 constexpr uint32_t LIVE_FRESH_MS = 2000;
@@ -86,11 +88,16 @@ enum Level : uint8_t { LV_INFO, LV_OK, LV_WARN, LV_BAD };
 
 volatile char pendingCmd = 0;  // 'R' read, 'C' clear, 'S' scan, 'W' reconnect.
 
+// TunerPro RT is logging when it sent 'L' in the last 3 s. Text on the serial
+// port would corrupt its binary packets, so all "# ..." lines stay quiet then.
+volatile uint32_t lastTpMs = 0;
+bool tunerProActive() { return lastTpMs && millis() - lastTpMs < 3000; }
+
 void tell(Level level, const String& text) {  // Lock held.
   msg.seq++;
   msg.level = level;
   msg.text = text;
-  Serial.println("# " + text);
+  if (!tunerProActive()) Serial.println("# " + text);
 }
 void tellLocked(Level level, const String& text) {
   Guard g;
@@ -128,7 +135,7 @@ void storeRaw(uint8_t id, const uint8_t* b, int len, bool polled) {
 }
 
 void dumpLine(uint8_t id, const uint8_t* b, int len) {
-  if (!dumpSerial) return;
+  if (!dumpSerial || tunerProActive()) return;
   String s = "T" + hex2(id) + ":";
   for (int i = 0; i < len; i++) s += " " + hex2(b[i]);
   Serial.println(s);
@@ -510,6 +517,75 @@ void handleCmd() {
   server.send(200, "text/plain", "ok");
 }
 
+// ------------------------------ TunerPro RT log packet ----------------------
+// Answer to the request byte 'L' (0x4C): 35 bytes, big-endian, unsigned unless
+// marked s16. A value the ECU does not give is 0x8000 (s16) / 0xFF (byte).
+//   0-1   'H' 'K'                 header
+//   2     flags                   bit0 ECU link up, bit1 live data fresh, bit2 engine running
+//   3-4   RPM                     rpm
+//   5     speed                   km/h
+//   6-7   throttle                % x10
+//   8-9   TPS voltage             V x100
+//   10-11 coolant (s16)           C x10
+//   12-13 intake air (s16)        C x10
+//   14-15 oil temp (s16)          C x10
+//   16-17 MAP                     kPa x10
+//   18-19 battery                 V x100
+//   20-21 injector                ms x100
+//   22-23 ignition (s16)          deg x10
+//   24-25 O2 bank 1               V x1000
+//   26-27 fuel trim (s16)         % x10
+//   28-29 O2 bank 2               V x1000
+//   30    ECU mode
+//   31    bits                    bit0 fuel pump, bit1 fan, bit2 fast idle (0 when unknown)
+//   32    gear / stand raw byte   (table D1, D9)
+//   33    current fault codes     count from the last read
+//   34    checksum                sum of bytes 0-34 = 0 mod 256
+constexpr int TP_LEN = 35;
+
+void tpPut16(uint8_t* b, int& i, float v, float scale) {
+  uint16_t r = isnan(v) ? 0x8000 : (uint16_t)(int16_t)lroundf(constrain(v * scale, -32767.0f, 32767.0f));
+  b[i++] = r >> 8;
+  b[i++] = r & 0xFF;
+}
+
+void sendTunerPro() {
+  uint8_t b[TP_LEN];
+  int i = 0;
+  {
+    Guard g;
+    const honda::Live& d = live;
+    bool fresh = liveAt && millis() - liveAt < LIVE_FRESH_MS;
+    b[i++] = 'H';
+    b[i++] = 'K';
+    b[i++] = (linkState == L_UP) | (fresh << 1) | ((fresh && d.rpm > 0) << 2);
+    uint16_t rpm = isnan(d.rpm) ? 0 : (uint16_t)d.rpm;
+    b[i++] = rpm >> 8;
+    b[i++] = rpm & 0xFF;
+    b[i++] = isnan(d.speed) ? 0xFF : (uint8_t)d.speed;
+    tpPut16(b, i, d.tpsPct, 10);
+    tpPut16(b, i, d.tpsV, 100);
+    tpPut16(b, i, d.ectC, 10);
+    tpPut16(b, i, d.iatC, 10);
+    tpPut16(b, i, d.eotC, 10);
+    tpPut16(b, i, d.mapKpa, 10);
+    tpPut16(b, i, d.battV, 100);
+    tpPut16(b, i, d.injMs, 100);
+    tpPut16(b, i, d.ignDeg, 10);
+    tpPut16(b, i, d.o2V, 1000);
+    tpPut16(b, i, d.stft, 10);
+    tpPut16(b, i, d.o2bV, 1000);
+    b[i++] = d.mode < 0 ? 0xFF : d.mode;
+    b[i++] = (d.fuelPump == 1) | ((d.fan == 1) << 1) | ((d.fastIdle == 1) << 2);
+    b[i++] = d.gearRaw < 0 ? 0xFF : d.gearRaw;
+    b[i++] = dtcValid ? nCur : 0;
+  }
+  b[i] = kline::Link::checksum(b, i);
+  Serial.write(b, TP_LEN);
+}
+
+#include "KlDisplay.h"
+
 // ------------------------------ Setup / loop --------------------------------
 void setup() {
   Serial.begin(115200);
@@ -532,15 +608,20 @@ void setup() {
 
   // Core 1 next to loop(): Wi-Fi stays on core 0, the K-line timing is undisturbed.
   xTaskCreatePinnedToCore(klineTask, "kline", 8192, nullptr, 2, nullptr, 1);
-  Serial.println("# K-line: TX GPIO25, RX GPIO26, EN GPIO27, 10400 baud");
-  Serial.println("# Serial: r read codes, c clear, s scan tables, d raw dump, w reconnect");
+  Serial.println("# K-line: TX GPIO4, RX GPIO16, EN GPIO13, 10400 baud");
+  Serial.println("# Serial: r read codes, c clear, s scan tables, d raw dump, w reconnect, L TunerPro packet");
+  tft::begin();  // After the task: the ECU is being woken while the splash shows.
 }
 
 void loop() {
   server.handleClient();
+  tft::loop();
   while (Serial.available()) {
     char c = Serial.read();
-    if (c == 'r') queue('R', "Reading fault codes");
+    if (c == 'L') {
+      lastTpMs = millis();
+      sendTunerPro();
+    } else if (c == 'r') queue('R', "Reading fault codes");
     else if (c == 'c') queue('C', "Clearing fault codes");
     else if (c == 's') queue('S', "Scanning tables 00-FF");
     else if (c == 'w') queue('W', "Reconnecting");
