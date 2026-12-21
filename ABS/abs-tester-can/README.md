@@ -6,6 +6,7 @@ Everything for the ABS tester in one folder:
 |---|---|---|
 | `NanoAbsTester/` | Arduino Nano (ATmega328P, Tools > Processor: ATmega328P; clones that fail with "not in sync": Old Bootloader) | Wheel-speed generators and inputs, encoders, REF1 / battery, ECU check; sends `A1` frames to the ESP32 |
 | `AbsTester28/` | ESP32 Dev Module + 2.8" ILI9341 touch TFT + SN65HVD230 | Screen, Wi-Fi dashboard, ECU reset relay, **CAN ABS fault codes** (`CanAbs.h`) |
+| `EspCanTestNode/` | second ESP32 Dev Module + SN65HVD230 (bench only) | **CAN test node**: plays the car for the tester (ABS module, OBD-II engine ECU, bus traffic); see "CAN test node" below |
 
 **Flashing.** Nano: open `NanoAbsTester/NanoAbsTester.ino` (no libraries). ESP32: open `AbsTester28/AbsTester28.ino`, libraries Adafruit GFX, Adafruit ILI9341, Adafruit BusIO; board settings **Flash Frequency 40 MHz, Flash Mode DIO** (the defaults boot-loop with a white screen). Flash both from this folder so they match (30-field `A1` frames).
 
@@ -96,6 +97,8 @@ pick the make (or Any make) → **FIND** → **READ** / **CLEAR**. The same comm
 monitor (115200): `FIND`, `FIND,1`–`FIND,6`, `READ`, `CLEAR`, `BAUD,AUTO|<kbps>`.
 Details in `AbsTester28/README.md` (CAN section) and `NanoAbsTester/README.md`.
 
+**Step-by-step guide for LCD page 4 (CAN): [instruction.md](instruction.md)** (setup, wiring, encoder controls, every tab, testing on a car or bench module, troubleshooting).
+
 ## CAN tools (the Universal CAN module's features)
 
 **CAN TOOLS →** on the CAN card (or http://192.168.4.1/can) opens the Universal CAN module's
@@ -163,3 +166,33 @@ until the encoder moves to another tab. The full CAN tools (TX slots, filters, P
 Differences from the Universal CAN module: the 2.8" CAN page (on the Nano's page encoder) instead of
 the 4" touch screen, bit rates below 25 kbps are not offered, and the CAN tools are not
 tested on a vehicle yet.
+
+# CAN test node (`EspCanTestNode`)
+
+A second ESP32 with its own SN65HVD230 that plays the car, so the tester's CAN side can be
+tested on the bench (a CAN node cannot test alone: every frame needs another node's ACK).
+**Bench only: never connect it to a vehicle.**
+
+Wiring: SN65HVD230 CTX ← GPIO21, CRX → GPIO22, 3V3, GND (as on the tester). Then
+CANH ↔ CANH, CANL ↔ CANL and GND ↔ GND between the two transceivers. A 120 Ω at each end:
+the two SN65HVD230 boards' own resistors (measure about 60 Ω across CANH / CANL, power off).
+
+Flash: `EspCanTestNode/EspCanTestNode.ino`, ESP32 Dev Module, no libraries, Flash 40 MHz DIO.
+USB serial monitor 115200: it prints its status every 10 s.
+
+| It acts as | What the tester sees |
+|---|---|
+| ABS module of one make (`MAKE,1-6`, Toyota by default) | ABS tab FIND finds it; READ shows C0035 (active, lamp), C1241 (stored), U0121 (pending), sent as a multi-frame answer; CLEAR leaves C0035 (still failing), as a real module does |
+| OBD-II engine ECU (11 and 29-bit) | OBD tab: RPM / speed / load / throttle moving with the speed, coolant 90 °C, 14.1 V, P0113 + P0300 with MIL on, VIN ABSTESTNODE000001, clear works |
+| Bus traffic | BUS tab: 0B4 wheel speeds and 2C4 RPM every 20 ms, 3B0 counter, 620, 29-bit 18FEF100; changing bytes amber. The tester's AUTO bit rate finds 500 kbps |
+
+The speed goes 0–60–0 km/h every 20 s (`SPEED,<km/h>` holds it, `SPEED,AUTO` again).
+Commands: `STATUS`, `BAUD,<kbps>`, `MAKE,<0-6>`, `ABSDTC,C0035:89,C1241:08` / `DEFAULT` / `NONE`
+(code:status hex), `SESSION,ON` (clear refused with NRC 22 until the tester opens 10 03),
+`OBD,ON|OFF`, `OBDDTC,P0113,P0300` / `NONE`, `TRAFFIC,ON|OFF`, `MON,ON` (print every frame
+received, e.g. the tester's BRIDGE TX). BAUD, MAKE, OBD and TRAFFIC are kept after power off.
+The ESP32's LED (GPIO2) toggles on every answer.
+
+Test order: tester ABS tab FIND (any make) → found Toyota → READ → 3 codes → CLEAR (press twice)
+→ C0035 stays. OBD tab (SCAN) → tiles move. BUS tab → five IDs. Before starting the tester's own
+SIM, send `OBD,OFF` to the node, so two engine ECUs don't both answer on 7E8.

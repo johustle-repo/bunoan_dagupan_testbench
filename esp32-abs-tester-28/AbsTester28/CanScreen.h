@@ -7,7 +7,6 @@
 // LCD page 4: the CAN screen, driven by the Nano's page / Declog encoder.
 //
 //   +-----------------------------------------------+
-//   | REF1 / BAT (header, as pages 1-3)             |
 //   | [ABS] [OBD] [BUS] [SIM] [LOG]       tabs      |
 //   | o 500 kbps   last message                     |  bus lamp, bit rate, message
 //   | FIND        |  data for the tab:              |
@@ -38,15 +37,15 @@ namespace ad = absDisplay;
 namespace ct = canTools;
 
 // ---- Layout ----
-constexpr int TAB_Y = 37, TAB_H = 24, TAB_W = 60, TAB_STEP = 63;
-constexpr int ST_Y = 64, ST_H = 22;
-constexpr int BODY_Y = 89, BODY_H = 130, BODY_X = 4, BODY_W = 312;
+constexpr int TAB_Y = 4, TAB_H = 24, TAB_W = 60, TAB_STEP = 63;
+constexpr int ST_Y = 31, ST_H = 22;
+constexpr int BODY_Y = 56, BODY_H = 163, BODY_X = 4, BODY_W = 312;
 constexpr int MENU_X = 4, MENU_W = 124;          // Menu column (screen x 4-127).
 constexpr int DATA_X = 128, DATA_W = 188;        // Data column (screen x 128-315).
-constexpr int ITEM_Y = 94, ITEM_H = 18, ITEMS_SHOWN = 6;
+constexpr int ITEM_Y = BODY_Y + 5, ITEM_H = 18, ITEMS_SHOWN = 8;
 constexpr int DX0 = 136, DX1 = 306;              // Data text left / right.
-constexpr int ROW_Y0 = 128, ROW_H = 18;          // First data row baseline.
-constexpr uint8_t ROWS_SHOWN = 5;
+constexpr int ROW_Y0 = BODY_Y + 38, ROW_H = 18;         // First data row baseline.
+constexpr uint8_t ROWS_SHOWN = 7;
 constexpr uint32_t CONFIRM_MS = 4000, TOAST_MS = 4000;
 
 // ---- Tabs, items ----
@@ -640,13 +639,13 @@ void drawData(const DataModel& m) {
     aa::fillRect(b, DATA_X, BODY_Y + 6, 1, BODY_H - 12, ad::PANEL_EDGE);
     if (m.nTiles) {  // 2 x 3 tiles, a line, the footer.
       for (uint8_t i = 0; i < m.nTiles; i++) {
-        const int x = DX0 + (i % 2) * 87, y = BODY_Y + 5 + (i / 2) * 31;
+        const int x = DX0 + (i % 2) * 87, y = BODY_Y + 6 + (i / 2) * 36;
         const Tile& t = m.tiles[i];
         aa::roundRect(b, x, y, 83, 28, 5, t.hi ? aa::mix(ad::PANEL, ad::AMBER, 60) : ad::TRACK, t.hi ? ad::AMBER : 0, t.hi ? 1 : 0);
         aa::text(b, aaSmall, t.label, x + 6, y + 11, t.hi ? ad::AMBER : ad::MUTED);
         ad::fitText(b, aaLabel, t.value, x + 77, y + 25, 74, ad::TEXT, aa::RIGHT);
       }
-      ad::fitText(b, aaSmall, m.line, DX0, BODY_Y + 112, DX1 - DX0, m.lineC);
+      ad::fitText(b, aaSmall, m.line, DX0, BODY_Y + 128, DX1 - DX0, m.lineC);
       ad::fitText(b, aaSmall, m.foot, DX0, BODY_Y + BODY_H - 4, DX1 - DX0, ad::DIM);
       return;
     }
@@ -655,8 +654,8 @@ void drawData(const DataModel& m) {
     ad::fitText(b, aaSmall, m.info, DX1, BODY_Y + 16, DX1 - DX0 - tw - 8, m.infoC, aa::RIGHT);
     aa::fillRect(b, DX0, BODY_Y + 23, DX1 - DX0, 1, ad::PANEL_EDGE);
     if (!m.nRows) {
-      ad::fitText(b, aaLabel, m.empty, (DX0 + DX1) / 2, BODY_Y + 62, DX1 - DX0, m.emptyC, aa::CENTER);
-      ad::fitText(b, aaSmall, m.empty2, (DX0 + DX1) / 2, BODY_Y + 82, DX1 - DX0, ad::MUTED, aa::CENTER);
+      ad::fitText(b, aaLabel, m.empty, (DX0 + DX1) / 2, BODY_Y + 78, DX1 - DX0, m.emptyC, aa::CENTER);
+      ad::fitText(b, aaSmall, m.empty2, (DX0 + DX1) / 2, BODY_Y + 98, DX1 - DX0, ad::MUTED, aa::CENTER);
     }
     for (uint8_t i = 0; i < m.nRows; i++) {
       const DataRow& r = m.rows[i];

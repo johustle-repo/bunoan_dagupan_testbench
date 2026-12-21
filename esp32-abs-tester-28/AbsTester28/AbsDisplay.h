@@ -10,7 +10,7 @@
 // drawn anti-aliased (AaGraphics.h) with the Barlow Semi Condensed fonts in
 // AaFonts.h, into off-screen strips that are pushed in one SPI burst each, so
 // nothing flickers. Two pages: swipe left for page 2, swipe right for page 1.
-//   Header (both pages): SEN VCC (REF1) | BAT.
+//   Header (pages 1-3): SEN VCC (REF1) | BAT. Page 4 (CAN) uses the space for its tabs.
 //   Page 1: one FRONT (D8) speedometer, 0-250 km/h, with the REAR (D7)
 //           speed bar below.
 //   Page 2: SPEED SENSOR gauge for the ESP32's own frequency input (GPIO34),
@@ -1076,7 +1076,7 @@ void update(const AbsData& d, uint8_t page, uint8_t sel = 0, bool locked = false
   lastTextMs = now;
   navFooter(page, sel, locked, declogAdj);
   if (mode == LOCKED) { lockedText(d); return; }
-  topRow(d, running, selfTest, mode == PAGE1);  // ABS / TCS lights on page 1 only.
+  if (mode != PAGE4) topRow(d, running, selfTest, mode == PAGE1);  // ABS / TCS lights on page 1 only; page 4 (CAN) has no SEN VCC / BAT row.
   if (mode == PAGE4) {
     if (page4Draw) page4Draw(page4Fresh);
     page4Fresh = false;
