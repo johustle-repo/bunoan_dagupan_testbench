@@ -5,6 +5,7 @@
 #include "DashboardPage.h"
 #include "FreqInput.h"
 #include "EcuReset.h"
+#include "CanAbs.h"  // CAN ABS fault codes: SN65HVD230 on GPIO21 (TX) / GPIO22 (RX).
 
 // ABS tester: ESP32 + 2.8" ILI9341 (Adafruit libraries), fed by the Arduino
 // Nano running arduino-nano/NanoAbsTester (or the Mega 2560 Pro running
@@ -247,6 +248,7 @@ String liveJson() {
   json += F(",\"knob_hz\":"); json += latest.knobHz;  // Knob setting (Hz), also while the outputs are cut.
   json += F(",\"bad_frames\":"); json += badFrames;
   json += F(",\"uptime_ms\":"); json += millis();
+  json += F(",\"can\":"); json += canAbs::json();  // CAN ABS fault codes (CanAbs.h).
   json += '}';
   return json;
 }
@@ -299,11 +301,49 @@ bool followNanoPage(bool fresh) {
   return true;
 }
 
+// CAN commands, from the dashboard (/api/can?q=...) or typed on the USB
+// serial monitor: FIND (any make) or FIND,1-6, READ, CLEAR, BAUD,AUTO|125|250|500|1000.
+// Returns nullptr when started, otherwise the reason it was not.
+const char* canCommand(String q) {
+  q.trim();
+  q.toUpperCase();
+  if (q == "FIND") return canAbs::find(0);
+  if (q.startsWith("FIND,")) {
+    const String m = q.substring(5);
+    if (m.length() != 1 || !isDigit(m[0])) return "bad make";
+    return canAbs::find(m[0] - '0');
+  }
+  if (q == "READ") return canAbs::diag(false);
+  if (q == "CLEAR") return canAbs::diag(true);
+  if (q.startsWith("BAUD,")) {
+    const String v = q.substring(5);
+    return canAbs::setBaud(v == "AUTO" ? 0 : uint16_t(v.toInt()));
+  }
+  return "unknown command";
+}
+
+void readUsbCommands() {
+  static char line[32];
+  static uint8_t len = 0;
+  while (Serial.available()) {
+    const char c = Serial.read();
+    if (c == '\r') continue;
+    if (c != '\n') { if (len < sizeof(line) - 1) line[len++] = c; continue; }
+    line[len] = '\0';
+    len = 0;
+    if (!line[0]) continue;
+    const char* err = canCommand(line);
+    Serial.print(F("# CAN command ")); Serial.print(line);
+    Serial.println(err ? String(F(": ")) + err : String(F(": OK")));
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   absDisplay::begin();
   freqInput::begin();
   ecuReset::begin();
+  canAbs::begin();
   nano.setRxBufferSize(512);
   nano.begin(115200, SERIAL_8N1, LINK_RX, LINK_TX);
   WiFi.mode(WIFI_AP);
@@ -316,10 +356,20 @@ void setup() {
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", liveJson());
   });
+  server.on("/api/can", []() {  // ?q=FIND,0 | READ | CLEAR | BAUD,500
+    server.sendHeader("Cache-Control", "no-store");
+    const char* err = canCommand(server.arg("q"));
+    String j = F("{\"ok\":");
+    j += err ? F("false,\"err\":\"") : F("true");
+    if (err) { j += err; j += '"'; }
+    j += '}';
+    server.send(200, "application/json", j);
+  });
   server.begin();
   Serial.println(F("ABS tester (2.8\") ready. Nano D5 or Mega TX1 (D18) link on GPIO16 (RX2), 115200 baud."));
   Serial.print(F("Wi-Fi: ")); Serial.print(AP_SSID); Serial.print(F(" / ")); Serial.print(AP_PASSWORD);
   Serial.print(F(" | dashboard: http://")); Serial.print(WiFi.softAPIP()); Serial.println('/');
+  Serial.println(F("CAN (SN65HVD230, GPIO21 TX / GPIO22 RX): type FIND, FIND,1-6, READ, CLEAR or BAUD,AUTO|125|250|500|1000"));
 }
 
 void loop() {
@@ -440,6 +490,8 @@ void loop() {
     }
   }
   absDisplay::update(d, page, nav == Nav::SELECTING ? selPage : 0, nav == Nav::LOCKED, declogAdjust);
+  readUsbCommands();
+  canAbs::update();
   server.handleClient();
   yield();
 }

@@ -65,7 +65,48 @@ Three pages: 1 SPEED (front / rear speedometers), 2 INPUT (GPIO34 gauge and INPU
 
 ## Free ESP32 pins
 
-The page push button (GPIO4), the brake button (GPIO15) and the page link to the Nano (GPIO5, GPIO14) have been removed; those pins and GPIO2, GPIO21 and GPIO22 are free. Both buttons' jobs are on the Nano now: page = press of the page / Declog encoder, brake = hold of the speed encoder.
+The page push button (GPIO4), the brake button (GPIO15) and the page link to the Nano (GPIO5, GPIO14) have been removed; those pins and GPIO2 and GPIO32 are free (GPIO21 / GPIO22 are now the CAN bus, below). Both buttons' jobs are on the Nano now: page = press of the page / Declog encoder, brake = hold of the speed encoder.
+
+## CAN ABS fault codes (SN65HVD230, GPIO21 / GPIO22)
+
+The ESP32's own CAN controller (TWAI, no MCP2515 and no extra library) with an SN65HVD230 3.3 V transceiver reads and clears the fault codes of a real ABS module (`CanAbs.h`, ported from the ABS CAN tester, branch `abs-can-tester`).
+
+| SN65HVD230 | ESP32 / vehicle |
+|---|---|
+| 3V3 | ESP32 3V3 |
+| GND | ESP32 GND (and OBD pin 4 / 5) |
+| CTX (D) | **GPIO21** |
+| CRX (R) | **GPIO22** |
+| CANH | OBD pin 6 |
+| CANL | OBD pin 14 |
+
+On a car, remove the board's 120 Ω resistor (R2, between CANH and CANL): the car already has its two terminators. On a bench with only the ABS module, keep it.
+
+- **Dashboard:** the **CAN ABS FAULT CODES** card. Pick the make (or Any make), **FIND** (bit rate AUTO: listens at 500 / 250 / 125 / 1000 kbps, then Tester Present 3E 00 to the make's ABS ID), **READ** (UDS 19 02 FF), **CLEAR** (14 FF FF FF, asks first, then reads again). Each code shows its meaning, the fault type, and Active now / Stored / Pending / Lamp on. NRC 22 / 7E / 7F: the extended session (10 03) is opened once and the request repeated.
+- Makes and IDs: 1 Toyota / Lexus / Subaru 7B0→7B8, 2 Honda / Acura 18DA28F1→18DAF128, 3 Nissan / Infiniti 740→760, 4 Hyundai / Kia 7D1→7D9, 5 Ford / Mazda 760→768, 6 VW / Audi / Skoda / Seat 713→77D.
+- At power-up the controller is **listen-only** (nothing is sent until FIND); frames are sent single-shot, so an unacknowledged frame is not repeated on the vehicle's bus.
+- JSON: `can` object in `/api/live` (phase, kbps, make, req / resp IDs, msg, dtcs). Commands: `/api/can?q=FIND,0` (0 any, 1-6 make), `READ`, `CLEAR`, `BAUD,AUTO|125|250|500|1000`; the same commands typed on the USB serial monitor (115200). Serial log: `# CAN …`, `# CAN DTC C0035-1C status 2F`.
+- The CAN works on its own: no Nano link is needed to read fault codes.
+
+## Full ESP32 pinout
+
+| GPIO | Use |
+|---|---|
+| 13 | ABS ECU reset relay IN |
+| 16 | RX2 ← Nano D5 / Mega TX1 (D18) |
+| 17 | TX2 (unused) |
+| 18 | TFT SCK + T_CLK |
+| 19 | TFT SDO (MISO) + T_DO |
+| 21 | **CAN TX → SN65HVD230 CTX** |
+| 22 | **CAN RX ← SN65HVD230 CRX** |
+| 23 | TFT SDI (MOSI) + T_DIN |
+| 25 | TFT DC |
+| 26 | TFT RESET |
+| 27 | TFT CS |
+| 33 | Touch T_CS |
+| 34 | Frequency input (10k / 20k divider) |
+| 35 | Touch T_IRQ (optional) |
+| 2, 4, 5, 14, 15, 32 | free (2, 5, 15 are boot strapping pins) |
 
 ## ABS ECU reset relay (GPIO13)
 

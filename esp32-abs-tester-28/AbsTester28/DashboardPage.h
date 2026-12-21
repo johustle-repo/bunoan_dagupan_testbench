@@ -112,6 +112,22 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:10px
 76%{transform:translate(4px,0);clip-path:inset(15% 0 60% 0);filter:drop-shadow(-3px 0 #ff2a55) drop-shadow(3px 0 #00c8ff)}
 78%{transform:none;filter:none;clip-path:none}
 100%{transform:none;filter:none;clip-path:none}}
+/* CAN ABS fault codes (SN65HVD230 on GPIO21 / GPIO22, CanAbs.h). */
+.can{padding:10px 14px 12px;display:grid;gap:8px;--c:var(--accent)}
+.can h2{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font-size:15px;font-weight:700;letter-spacing:1px;color:var(--c)}
+.can h2 small{font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--muted)}
+.canbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.canbar button,.canbar select{font:inherit;font-size:14px;font-weight:700;letter-spacing:.8px;border-radius:9px;padding:7px 14px;
+border:1px solid var(--edge);background:var(--panel2);color:var(--text);cursor:pointer}
+.canbar button:disabled{opacity:.4;cursor:default}
+.canbar .go{border-color:var(--accent);color:var(--accent)}.canbar .danger{border-color:var(--red);color:var(--red)}
+.canmsg{font-size:14px;color:var(--muted)}.canmsg.l1{color:var(--green)}.canmsg.l2{color:var(--amber)}.canmsg.l3{color:var(--red)}
+.dtcs{display:grid;gap:6px}
+.dtc{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:7px 10px;border-radius:9px;border:1px solid var(--edge);background:rgba(0,0,0,.18)}
+.dtc b{font-size:19px;font-weight:800;letter-spacing:1px;color:var(--amber);grid-row:span 2;align-self:center}
+.dtc span{font-size:14px}.dtc small{font-size:12px;color:var(--muted)}
+.tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:999px;border:1px solid currentColor;font-size:11px;font-weight:700}
+.tag.bad{color:var(--red)}.tag.warn{color:var(--amber)}.tag.ok{color:var(--green)}.tag.info{color:var(--accent)}
 .gone{opacity:0;pointer-events:none}
 @keyframes fade{from{opacity:0}}
 [hidden]{display:none!important}
@@ -129,10 +145,11 @@ footer{gap:10px 14px;font-size:14px}.lamp{font-size:15px}.gauge h2{font-size:14p
 @media(min-width:641px) and (max-width:1099px){.wide svg{max-width:600px}}
 @media(min-width:1100px){
  main{max-width:1500px;padding:18px 24px 22px;gap:14px;
-  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) minmax(0,1fr) auto;
-  grid-template-areas:"head head" "banner banner" "front sensor" "front declog" "foot foot"}
+  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) minmax(0,1fr) auto auto;
+  grid-template-areas:"head head" "banner banner" "front sensor" "front declog" "can can" "foot foot"}
  .row{display:contents}
- header{grid-area:head}#banner{grid-area:banner}#frontCard{grid-area:front}#sensorCard{grid-area:sensor}#declogCard{grid-area:declog}footer{grid-area:foot}
+ header{grid-area:head}#banner{grid-area:banner}#frontCard{grid-area:front}#sensorCard{grid-area:sensor}#declogCard{grid-area:declog}#canCard{grid-area:can}footer{grid-area:foot}
+ #canDtcs{max-height:22vh;overflow:auto}
  /* Each dial takes the space left in its card and scales to fit it. */
  .gauge{display:flex;flex-direction:column;min-height:0}
  .gauge>*{flex:none}
@@ -167,6 +184,17 @@ footer{gap:10px 14px;font-size:14px}.lamp{font-size:15px}.gauge h2{font-size:14p
  <section class="panel gauge" style="--c:var(--accent)" id="sensorCard"></section>
  <section class="panel gauge" style="--c:var(--accent)" id="declogCard"></section>
 </div>
+<section class="panel can" id="canCard">
+ <h2>CAN ABS FAULT CODES<small id="canInfo">—</small></h2>
+ <div class="canbar">
+  <select id="canMake" aria-label="Make"><option value="0">Any make</option><option value="1">Toyota / Lexus / Subaru</option>
+   <option value="2">Honda / Acura</option><option value="3">Nissan / Infiniti</option><option value="4">Hyundai / Kia</option>
+   <option value="5">Ford / Mazda</option><option value="6">VW / Audi / Skoda / Seat</option></select>
+  <button class="go" id="canFind">FIND</button><button class="go" id="canRead">READ</button><button class="danger" id="canClear">CLEAR</button>
+  <span class="canmsg" id="canMsg"></span>
+ </div>
+ <div class="dtcs" id="canDtcs"></div>
+</section>
 <footer class="panel">
  <span class="lamp" id="absLamp"><i></i>ABS</span><span class="lamp" id="tcsLamp"><i></i>TCS</span>
  <span class="lamp" id="brakeLamp"><i></i>BRAKE</span><span class="lamp r" id="ecuLamp"><i></i>ECU RESET</span>
@@ -322,7 +350,43 @@ function show(d){
  volts('ref1',on?d.ref1_v:null);volts('battery',on?d.battery_v:null);
  if(d.uptime_ms!==undefined)$('stamp').textContent='Updated '+new Date().toLocaleTimeString();
 }
-async function poll(){try{const r=await fetch('/api/live',{cache:'no-store'});show(await r.json());}
+// ---- CAN ABS fault codes (d.can from CanAbs.h). Meanings: common codes,
+// then by the make found (1 Toyota, 3 Nissan, 4 Hyundai / Kia, 5 Ford / Mazda).
+const DB={G:{C0031:'Left front wheel speed sensor',C0034:'Right front wheel speed sensor',C0035:'Left front wheel speed sensor',C0037:'Left rear wheel speed sensor',C003A:'Right rear wheel speed sensor',
+C0040:'Right front wheel speed sensor',C0045:'Left rear wheel speed sensor',C0050:'Right rear wheel speed sensor',C0110:'ABS pump motor',C0121:'ABS valve relay',C0161:'Brake switch',C0265:'ABS module relay',C0550:'ABS module internal fault',
+U0001:'CAN bus fault',U0073:'CAN bus off',U0100:'No communication with the engine ECU',U0101:'No communication with the transmission ECU',U0126:'No communication with the steering angle sensor',U0140:'No communication with the body module',U0155:'No communication with the instrument cluster'},
+1:{C0200:'Right front wheel speed sensor',C0205:'Left front wheel speed sensor',C0210:'Right rear wheel speed sensor',C0215:'Left rear wheel speed sensor',C0226:'ABS solenoid, front right',C0236:'ABS solenoid, front left',
+C0246:'ABS solenoid, rear right',C0256:'ABS solenoid, rear left',C0273:'ABS motor relay open',C0278:'ABS solenoid relay open',C1201:'Engine system fault (read engine codes)',C1241:'Low battery voltage',C1249:'Stop light switch open'},
+3:{C1101:'Rear right wheel speed sensor',C1102:'Rear left wheel speed sensor',C1103:'Front right wheel speed sensor',C1104:'Front left wheel speed sensor',C1109:'Battery voltage / ground',C1111:'ABS pump motor',C1114:'ABS motor relay'},
+4:{C1200:'Front left wheel speed sensor',C1203:'Front right wheel speed sensor',C1206:'Rear left wheel speed sensor',C1209:'Rear right wheel speed sensor'},
+5:{C1095:'ABS pump motor',C1145:'Right front wheel speed sensor',C1155:'Left front wheel speed sensor',C1165:'Right rear wheel speed sensor',C1175:'Left rear wheel speed sensor',C1185:'ABS power relay'}};
+const FTB={'01':'electrical fault','11':'short to ground','12':'short to battery','13':'open circuit','14':'short to ground or open','15':'short to battery or open','16':'voltage too low','17':'voltage too high',
+'1C':'voltage out of range','1F':'intermittent','29':'signal invalid','2F':'erratic signal','31':'no signal','36':'frequency too low','38':'wrong frequency','49':'internal electronic fault','4B':'over temperature',
+'54':'not calibrated','55':'not configured','62':'signal mismatch','64':'signal not plausible','71':'actuator stuck','81':'invalid data received','87':'missing message','88':'bus off','92':'performance fault','96':'internal fault'};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const meaning=(c,m)=>(DB[m]&&DB[m][c])||DB.G[c]||({C:'Brake / chassis fault',U:'Communication fault',B:'Body fault',P:'Engine fault'}[c[0]]+' (see service manual)');
+function tags(st){const v=parseInt(st,16),t=[v&1?['Active now','bad']:['Not active now','ok']];
+ if(v&8)t.push(['Stored','warn']);if(v&4)t.push(['Pending','info']);if(v&128)t.push(['Lamp on','bad']);return t;}
+let canLocal='',canDtcKey='';
+async function canCmd(q){canLocal='';try{const r=await(await fetch('/api/can?q='+encodeURIComponent(q),{cache:'no-store'})).json();
+ if(!r.ok)canLocal=r.err;}catch(e){canLocal='Could not reach the tester';}}
+$('canFind').onclick=()=>canCmd('FIND,'+$('canMake').value);
+$('canRead').onclick=()=>canCmd('READ');
+$('canClear').onclick=()=>{if(confirm('Clear the ABS fault codes?\n\nRepair the fault first. The tester reads the codes again right after.'))canCmd('CLEAR');};
+function showCan(c){
+ if(!c){$('canInfo').textContent='no data';return;}
+ const busy=c.phase==='listen'||c.phase==='find'||c.phase==='busy',found=c.make>0;
+ $('canFind').disabled=busy||c.phase==='off';$('canRead').disabled=busy||!found;$('canClear').disabled=busy||!found;
+ $('canInfo').textContent=(c.phase==='off'?'CAN OFF (check the SN65HVD230)':found?`${c.make_name} · ${c.req} → ${c.resp}`:'no module yet')
+  +(c.kbps?` · ${c.kbps} kbps`:'')+` · ${c.rx} frames`;
+ $('canMsg').className='canmsg l'+(canLocal?3:c.level);$('canMsg').textContent=canLocal||c.msg;
+ const key=c.dtcs?c.dtc_seq+'/'+c.make:'';if(key===canDtcKey)return;canDtcKey=key;
+ $('canDtcs').innerHTML=!c.dtcs?'':c.dtcs.length?c.dtcs.map(x=>{const f=FTB[x.ftb];
+  return`<div class="dtc"><b>${esc(x.code)}</b><span>${esc(meaning(x.code,c.make))}${f?' — '+f:''}</span>
+  <small>${tags(x.status).map(t=>`<span class="tag ${t[1]}">${t[0]}</span>`).join('')}status ${esc(x.status)} · sub ${esc(x.ftb)}</small></div>`;}).join('')
+  +(c.truncated?'<small class="canmsg">More codes than fit: repair and clear, then read again.</small>':'')
+  :'<span class="canmsg l1">No fault codes stored.</span>';}
+async function poll(){try{const r=await fetch('/api/live',{cache:'no-store'});const d=await r.json();show(d);showCan(d.can);}
  catch(e){show({link:'stale'});}setTimeout(poll,250);}
 setTimeout(()=>{$('splash').classList.add('gone');setTimeout(()=>$('splash').hidden=true,450);},2500);
 poll();
