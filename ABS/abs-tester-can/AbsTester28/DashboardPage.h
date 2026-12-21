@@ -121,6 +121,9 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:10px
 border:1px solid var(--edge);background:var(--panel2);color:var(--text);cursor:pointer}
 .canbar button:disabled{opacity:.4;cursor:default}
 .canbar .go{border-color:var(--accent);color:var(--accent)}.canbar .danger{border-color:var(--red);color:var(--red)}
+.can h2 .tools{margin-left:auto;display:flex;gap:8px}
+.can h2 a{font-size:12px;font-weight:700;letter-spacing:.8px;color:var(--accent);text-decoration:none;border:1px solid var(--edge);border-radius:8px;padding:3px 9px}
+.canmode{color:var(--amber)}
 .canmsg{font-size:14px;color:var(--muted)}.canmsg.l1{color:var(--green)}.canmsg.l2{color:var(--amber)}.canmsg.l3{color:var(--red)}
 .dtcs{display:grid;gap:6px}
 .dtc{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:7px 10px;border-radius:9px;border:1px solid var(--edge);background:rgba(0,0,0,.18)}
@@ -185,7 +188,7 @@ footer{gap:10px 14px;font-size:14px}.lamp{font-size:15px}.gauge h2{font-size:14p
  <section class="panel gauge" style="--c:var(--accent)" id="declogCard"></section>
 </div>
 <section class="panel can" id="canCard">
- <h2>CAN ABS FAULT CODES<small id="canInfo">—</small></h2>
+ <h2>CAN ABS FAULT CODES<small id="canInfo">—</small><span class="tools"><a href="/can#hist">HISTORY</a><a href="/can">CAN TOOLS &rarr;</a></span></h2>
  <div class="canbar">
   <select id="canMake" aria-label="Make"><option value="0">Any make</option><option value="1">Toyota / Lexus / Subaru</option>
    <option value="2">Honda / Acura</option><option value="3">Nissan / Infiniti</option><option value="4">Hyundai / Kia</option>
@@ -373,8 +376,12 @@ async function canCmd(q){canLocal='';try{const r=await(await fetch('/api/can?q='
 $('canFind').onclick=()=>canCmd('FIND,'+$('canMake').value);
 $('canRead').onclick=()=>canCmd('READ');
 $('canClear').onclick=()=>{if(confirm('Clear the ABS fault codes?\n\nRepair the fault first. The tester reads the codes again right after.'))canCmd('CLEAR');};
-function showCan(c){
+function showCan(c,mode){
  if(!c){$('canInfo').textContent='no data';return;}
+ // CAN tools (/can) running another mode: FIND / READ / CLEAR switch the bus back to ABS.
+ if(mode&&mode!=='ABS'){$('canInfo').innerHTML='<span class="canmode">CAN tools in '+esc(mode)+' mode</span> · FIND / READ / CLEAR switch back to ABS';
+  $('canFind').disabled=false;$('canRead').disabled=$('canClear').disabled=!c.req;
+  $('canMsg').className='canmsg l3';$('canMsg').textContent=canLocal;return;}
  const busy=c.phase==='listen'||c.phase==='find'||c.phase==='busy',found=c.make>0;
  $('canFind').disabled=busy||c.phase==='off';$('canRead').disabled=busy||!found;$('canClear').disabled=busy||!found;
  $('canInfo').textContent=(c.phase==='off'?'CAN OFF (check the SN65HVD230)':found?`${c.make_name} · ${c.req} → ${c.resp}`:'no module yet')
@@ -386,7 +393,7 @@ function showCan(c){
   <small>${tags(x.status).map(t=>`<span class="tag ${t[1]}">${t[0]}</span>`).join('')}status ${esc(x.status)} · sub ${esc(x.ftb)}</small></div>`;}).join('')
   +(c.truncated?'<small class="canmsg">More codes than fit: repair and clear, then read again.</small>':'')
   :'<span class="canmsg l1">No fault codes stored.</span>';}
-async function poll(){try{const r=await fetch('/api/live',{cache:'no-store'});const d=await r.json();show(d);showCan(d.can);}
+async function poll(){try{const r=await fetch('/api/live',{cache:'no-store'});const d=await r.json();show(d);showCan(d.can,d.can_mode);}
  catch(e){show({link:'stale'});}setTimeout(poll,250);}
 setTimeout(()=>{$('splash').classList.add('gone');setTimeout(()=>$('splash').hidden=true,450);},2500);
 poll();

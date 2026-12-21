@@ -6,6 +6,8 @@
 #include "FreqInput.h"
 #include "EcuReset.h"
 #include "CanAbs.h"  // CAN ABS fault codes: SN65HVD230 on GPIO21 (TX) / GPIO22 (RX).
+#include "CanTools.h"      // CAN tools on the same bus: OBD scan, sniff, bridge, ECU simulator, history.
+#include "CanToolsPage.h"  // Their web page, http://192.168.4.1/can
 
 // ABS tester: ESP32 + 2.8" ILI9341 (Adafruit libraries), fed by the Arduino
 // Nano running arduino-nano/NanoAbsTester (or the Mega 2560 Pro running
@@ -249,6 +251,7 @@ String liveJson() {
   json += F(",\"bad_frames\":"); json += badFrames;
   json += F(",\"uptime_ms\":"); json += millis();
   json += F(",\"can\":"); json += canAbs::json();  // CAN ABS fault codes (CanAbs.h).
+  json += F(",\"can_mode\":\""); json += canTools::MODE_NAME[canTools::mode]; json += '"';  // CanTools.h mode.
   json += '}';
   return json;
 }
@@ -302,28 +305,13 @@ bool followNanoPage(bool fresh) {
 }
 
 // CAN commands, from the dashboard (/api/can?q=...) or typed on the USB
-// serial monitor: FIND (any make) or FIND,1-6, READ, CLEAR, BAUD,AUTO|125|250|500|1000.
+// serial monitor: ABS FIND (any make) or FIND,1-6, READ, CLEAR, and the CAN
+// tools' commands (MODE, BAUD, OBDREAD, TX, ... see CanTools.h).
 // Returns nullptr when started, otherwise the reason it was not.
-const char* canCommand(String q) {
-  q.trim();
-  q.toUpperCase();
-  if (q == "FIND") return canAbs::find(0);
-  if (q.startsWith("FIND,")) {
-    const String m = q.substring(5);
-    if (m.length() != 1 || !isDigit(m[0])) return "bad make";
-    return canAbs::find(m[0] - '0');
-  }
-  if (q == "READ") return canAbs::diag(false);
-  if (q == "CLEAR") return canAbs::diag(true);
-  if (q.startsWith("BAUD,")) {
-    const String v = q.substring(5);
-    return canAbs::setBaud(v == "AUTO" ? 0 : uint16_t(v.toInt()));
-  }
-  return "unknown command";
-}
+const char* canCommand(const String& q) { return canTools::command(q); }
 
 void readUsbCommands() {
-  static char line[32];
+  static char line[160];
   static uint8_t len = 0;
   while (Serial.available()) {
     const char c = Serial.read();
@@ -344,6 +332,7 @@ void setup() {
   freqInput::begin();
   ecuReset::begin();
   canAbs::begin();
+  canTools::begin();
   nano.setRxBufferSize(512);
   nano.begin(115200, SERIAL_8N1, LINK_RX, LINK_TX);
   WiFi.mode(WIFI_AP);
@@ -356,12 +345,24 @@ void setup() {
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", liveJson());
   });
-  server.on("/api/can", []() {  // ?q=FIND,0 | READ | CLEAR | BAUD,500
+  server.on("/can", []() {  // CAN tools page.
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "text/html; charset=utf-8", CAN_TOOLS_HTML);
+  });
+  server.on("/api/canstate", []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", canTools::stateJson());
+  });
+  server.on("/api/sniff", []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", canTools::sniffJson());
+  });
+  server.on("/api/can", []() {  // ?q=FIND,0 | READ | CLEAR | BAUD,500 | MODE,SCAN | ... (CanTools.h)
     server.sendHeader("Cache-Control", "no-store");
     const char* err = canCommand(server.arg("q"));
     String j = F("{\"ok\":");
-    j += err ? F("false,\"err\":\"") : F("true");
-    if (err) { j += err; j += '"'; }
+    j += err ? F("false,\"err\":") : F("true");
+    if (err) canAbs::jsonEsc(j, err);
     j += '}';
     server.send(200, "application/json", j);
   });
@@ -369,7 +370,7 @@ void setup() {
   Serial.println(F("ABS tester (2.8\") ready. Nano D5 or Mega TX1 (D18) link on GPIO16 (RX2), 115200 baud."));
   Serial.print(F("Wi-Fi: ")); Serial.print(AP_SSID); Serial.print(F(" / ")); Serial.print(AP_PASSWORD);
   Serial.print(F(" | dashboard: http://")); Serial.print(WiFi.softAPIP()); Serial.println('/');
-  Serial.println(F("CAN (SN65HVD230, GPIO21 TX / GPIO22 RX): type FIND, FIND,1-6, READ, CLEAR or BAUD,AUTO|125|250|500|1000"));
+  Serial.println(F("CAN (SN65HVD230, GPIO21 TX / GPIO22 RX): ABS FIND, FIND,1-6, READ, CLEAR; tools MODE,ABS|SCAN|SNIFF|BRIDGE|SIM, BAUD,AUTO|<kbps>, OBDREAD, OBDCLEAR, VIN, TX,... (CanTools.h). Page: /can"));
 }
 
 void loop() {
@@ -491,7 +492,7 @@ void loop() {
   }
   absDisplay::update(d, page, nav == Nav::SELECTING ? selPage : 0, nav == Nav::LOCKED, declogAdjust);
   readUsbCommands();
-  canAbs::update();
+  canTools::update();  // Runs canAbs::update() too (CanAbs.h).
   server.handleClient();
   yield();
 }

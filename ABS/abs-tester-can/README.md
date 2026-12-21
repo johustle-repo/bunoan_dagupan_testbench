@@ -93,5 +93,34 @@ Nano **D9 / D10** → testbench → ABS ECU → Nano **D7 / D8**. ECU lamp outpu
 
 Web dashboard (Wi-Fi "Techroniks ABS Tester", http://192.168.4.1/), card **CAN ABS FAULT CODES**:
 pick the make (or Any make) → **FIND** → **READ** / **CLEAR**. The same commands on the ESP32 USB serial
-monitor (115200): `FIND`, `FIND,1`–`FIND,6`, `READ`, `CLEAR`, `BAUD,AUTO|125|250|500|1000`.
+monitor (115200): `FIND`, `FIND,1`–`FIND,6`, `READ`, `CLEAR`, `BAUD,AUTO|<kbps>`.
 Details in `AbsTester28/README.md` (CAN section) and `NanoAbsTester/README.md`.
+
+## CAN tools (the Universal CAN module's features)
+
+**CAN TOOLS →** on the CAN card (or http://192.168.4.1/can) opens the Universal CAN module's
+pages, running on the same SN65HVD230 / GPIO21 / GPIO22 (`AbsTester28/CanTools.h`, page
+`CanToolsPage.h`). No MCP2515 or second Nano is needed. Only one mode uses the bus at a time:
+
+| Mode | What it does | Transmits on the bus? |
+|---|---|---|
+| **ABS codes** (default) | The ABS fault-code reader above. Listen-only until FIND. | Only on FIND / READ / CLEAR |
+| **Scan** | OBD-II scan tool for the engine ECU: finds the bit rate and 11 / 29-bit IDs, live PIDs, stored / pending / permanent codes, clear, VIN | OBD requests only |
+| **Sniff** | Listen-only bus monitor: up to 128 IDs, data / count / period, changed bytes highlighted, hardware filter, record to CSV | **Never** (does not even ACK) |
+| **Bridge** | Sniff + transmit: single frames and 4 periodic slots (10–60000 ms) | Yes, what you send |
+| **Simulator** | Answers like an engine ECU (7E8 / 18DAF110): sliders, presets, up to 6 DTCs, VIN `ABSTESTER28SIM001`. **Bench only.** | Yes, answers requests |
+
+**History** tab: the last 10 ABS and OBD reads / clears, newest first, kept after power-off (NVS
+`abshist`, with a boot counter because there is no clock). **Log** tab: what the CAN side did.
+
+Pressing FIND / READ / CLEAR on the dashboard while a tool mode runs switches back to ABS mode.
+Bit rates: AUTO (listens at 500 250 125 1000 200 100 80 50), or 1000 800 500 250 200 125 100 95.2 83.3 80 50 40 33.3 25 kbps.
+
+USB serial commands (115200, newline): `MODE,ABS|SCAN|SNIFF|BRIDGE|SIM`, `BAUD,AUTO|<kbps>`,
+`ADDR,AUTO|11|29`, `OBDREAD`, `OBDCLEAR`, `VIN`, `POLL,0C,0D,...`, `TX,<id>,<hex>`,
+`TXP,<slot>,<id>,<hex>,<ms>` / `TXP,<slot>,OFF`, `FILT,<id>,<mask>` / `FILT,OFF`, `CLRT`,
+`SIMV,<pid>,<hex>`, `SIMDTC,P0113,...`, `HISTCLR`. IDs: 1–3 hex digits = 11-bit, 4–8 = 29-bit.
+
+Differences from the Universal CAN module: no 4" screen or rotary encoder (the ABS tester's 2.8"
+screen keeps its ABS pages; the CAN tools are on the web page and USB serial only), bit rates
+below 25 kbps are not offered, and the CAN tools are not tested on a vehicle yet.

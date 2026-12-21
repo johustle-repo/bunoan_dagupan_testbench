@@ -54,6 +54,7 @@ Dtc dtcs[DTC_MAX];
 uint8_t dtcCount = 0;
 bool dtcValid = false, dtcTrunc = false;
 uint32_t dtcSeq = 0, dtcAtMs = 0;  // dtcSeq: +1 on every finished read.
+uint32_t clearSeq = 0;             // +1 on every accepted clear (history).
 uint8_t make = 0;                  // Module found (1-6), 0 = none.
 char message[96] = "Press FIND with the ignition ON";
 uint8_t msgLevel = 0;              // 0 info, 1 ok, 2 warning, 3 error.
@@ -76,14 +77,39 @@ void say(uint8_t level, const char* fmt, ...) {
   Serial.print(F("# CAN ")); Serial.println(message);
 }
 
+// Bit rates the TWAI controller can run (kbps; 95 = 95.2, 83 = 83.3, 33 = 33.3).
+// The odd ones are 20 time quanta of the 80 MHz APB clock / brp.
+const uint16_t ALL_KBPS[] = {1000, 800, 500, 250, 200, 125, 100, 95, 83, 80, 50, 40, 33, 25};
+constexpr uint8_t ALL_KBPS_N = sizeof(ALL_KBPS) / sizeof(ALL_KBPS[0]);
+
 bool timingFor(uint16_t kbps, twai_timing_config_t& t) {
   switch (kbps) {
     case 1000: t = TWAI_TIMING_CONFIG_1MBITS(); return true;
+    case 800: t = TWAI_TIMING_CONFIG_800KBITS(); return true;
     case 500: t = TWAI_TIMING_CONFIG_500KBITS(); return true;
     case 250: t = TWAI_TIMING_CONFIG_250KBITS(); return true;
     case 125: t = TWAI_TIMING_CONFIG_125KBITS(); return true;
+    case 100: t = TWAI_TIMING_CONFIG_100KBITS(); return true;
+    case 50: t = TWAI_TIMING_CONFIG_50KBITS(); return true;
+    case 25: t = TWAI_TIMING_CONFIG_25KBITS(); return true;
   }
-  return false;
+  uint8_t brp;
+  switch (kbps) {
+    case 200: brp = 20; break;
+    case 95: brp = 42; break;   // 95.24 kbps
+    case 83: brp = 48; break;   // 83.33 kbps
+    case 80: brp = 50; break;
+    case 40: brp = 100; break;
+    case 33: brp = 120; break;  // 33.33 kbps
+    default: return false;
+  }
+  t = TWAI_TIMING_CONFIG_500KBITS();
+  t.quanta_resolution_hz = 0;  // Use brp instead.
+  t.brp = brp;
+  t.tseg_1 = 15;  // 1 + 15 + 4 = 20 quanta, sample point 80 %.
+  t.tseg_2 = 4;
+  t.sjw = 3;
+  return true;
 }
 
 void stop() {
@@ -92,6 +118,13 @@ void stop() {
   twai_driver_uninstall();
   installed = canReady = false;
 }
+
+// Acceptance filter for the next start(): everything by default; CanTools.h
+// sets a user filter for SNIFF / BRIDGE. Kept so a bus-off restart keeps it.
+twai_filter_config_t filter = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+uint32_t txOk = 0, txFail = 0;
+// Frames for the CAN tools (CanTools.h) when they run a mode of their own.
+void (*frameHook)(const twai_message_t&) = nullptr;
 
 // All frames are accepted; the answer ID is picked out in software.
 bool start(uint16_t kbps, bool listen) {
@@ -102,8 +135,7 @@ bool start(uint16_t kbps, bool listen) {
   g.rx_queue_len = 128;  // A busy car bus between two TFT redraws.
   g.tx_queue_len = 4;
   g.alerts_enabled = TWAI_ALERT_TX_SUCCESS | TWAI_ALERT_TX_FAILED | TWAI_ALERT_BUS_OFF | TWAI_ALERT_ERR_PASS;
-  const twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-  installed = twai_driver_install(&g, &t, &f) == ESP_OK;
+  installed = twai_driver_install(&g, &t, &filter) == ESP_OK;
   canReady = installed && twai_start() == ESP_OK;
   if (!canReady) {
     if (installed) twai_driver_uninstall();
@@ -122,26 +154,32 @@ void talkAt(uint16_t kbps) {  // Normal mode.
 }
 
 // Single shot; true only when another node acknowledged the frame.
-bool send(const uint8_t* d) {
+bool sendFrame(uint32_t id, bool ext, const uint8_t* d, uint8_t len) {
   if (!canReady || listenOnly) return false;
   uint32_t alerts;
   twai_read_alerts(&alerts, 0);  // Drop old alerts.
   twai_message_t m = {};
-  m.identifier = tgtReq;
-  m.extd = tgtExt;
+  m.identifier = id;
+  m.extd = ext;
   m.ss = 1;
-  m.data_length_code = 8;
-  memcpy(m.data, d, 8);
-  if (twai_transmit(&m, pdMS_TO_TICKS(10)) != ESP_OK) return false;
-  const uint32_t t0 = millis();
-  while (millis() - t0 < 30) {
-    if (twai_read_alerts(&alerts, pdMS_TO_TICKS(5)) != ESP_OK) continue;
-    if (alerts & TWAI_ALERT_BUS_OFF) { start(curKbps, false); return false; }
-    if (alerts & TWAI_ALERT_TX_SUCCESS) return true;
-    if (alerts & TWAI_ALERT_TX_FAILED) return false;
+  m.data_length_code = len > 8 ? 8 : len;
+  memcpy(m.data, d, m.data_length_code);
+  bool ok = false;
+  if (twai_transmit(&m, pdMS_TO_TICKS(10)) == ESP_OK) {
+    const uint32_t t0 = millis();
+    while (millis() - t0 < 30) {
+      if (twai_read_alerts(&alerts, pdMS_TO_TICKS(5)) != ESP_OK) continue;
+      if (alerts & TWAI_ALERT_BUS_OFF) { start(curKbps, false); break; }
+      if (alerts & TWAI_ALERT_TX_SUCCESS) { ok = true; break; }
+      if (alerts & TWAI_ALERT_TX_FAILED) break;
+    }
   }
-  return false;
+  if (ok) txOk++;
+  else txFail++;
+  return ok;
 }
+
+bool send(const uint8_t* d) { return sendFrame(tgtReq, tgtExt, d, 8); }
 
 // ------------------------------ Requests (ISO 15765-2) -----------------------
 enum Res : uint8_t { R_NONE, R_POS, R_NEG, R_TIMEOUT };
@@ -223,6 +261,7 @@ void readBus() {
     if (m.rtr) continue;
     rxTotal++;
     if (listening) { lsFrames++; continue; }
+    if (frameHook) { frameHook(m); continue; }
     if (haveTgt && !listenOnly && bool(m.extd) == tgtExt && m.identifier == tgtResp)
       onTgtFrame(m.data, m.data_length_code > 8 ? 8 : m.data_length_code);
   }
@@ -369,6 +408,7 @@ void diagStep(uint32_t now) {
     storeDtcs();
     jobDone();
   } else {  // Cleared: read again to show the result.
+    clearSeq++;
     say(1, "Codes cleared, reading again");
     job = J_READ;
     stage = S_READ;
@@ -417,6 +457,15 @@ const char* setBaud(uint16_t kbps) {  // 0 = AUTO.
   make = 0;
   if (start(diagKbps(), true)) phase = PH_READY;
   return nullptr;
+}
+
+// Stops a running FIND / READ / CLEAR (the CAN tools take the controller).
+void cancel() {
+  listening = false;
+  if (job != J_NONE) {
+    jobDone();
+    say(0, "Stopped: the CAN tools use the bus");
+  }
 }
 
 // ------------------------------ Main -----------------------------------------
