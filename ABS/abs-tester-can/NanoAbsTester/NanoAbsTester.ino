@@ -52,6 +52,7 @@
 //     page 1 SPEED:  D9 / D10 out, D4 (/6) / D11 (/15) out, D7 / D8 in, D13 ABS LED
 //     page 2 SENSOR: D6 in only, no outputs
 //     page 3 DECLOG: D3 out, D2 in
+//     page 4 CAN:    nothing runs here (the ESP32 shows its CAN side)
 // SoftwareSerial owns the pin-change interrupts, so Timer2 (compare A) samples
 // D2, D6, D7 and D8 at 20 kHz instead (up to about 10 kHz per input).
 
@@ -203,9 +204,9 @@ float smoothed(uint8_t i, float v) {
 // the knob-click ECU reset counter (0-255, ESP32 GPIO13 relay), the ECU check code (0 not checked,
 // 1 OK, 2 rear no return, 3 front no return, 4 both = ECU disconnected) and the knob turn counter
 // (0-255, ESP32 white CHECKING lamp), the knob setting in whole Hz (0-1500, sent even while D9 / D10
-// are cut, for the ESP32's blinking knob lamp) and the page (1-3, chosen with the page / Declog
+// are cut, for the ESP32's blinking knob lamp) and the page (1-4, chosen with the page / Declog
 // encoder; the ESP32 screen follows it), the encoder nav state (0 free, 1 selecting, 2 locked,
-// 3 Declog adjust) and the selected page (1-3 while selecting, else 0), the Declog set value
+// 3 Declog adjust) and the selected page (1-4 while selecting, else 0), the Declog set value
 // (0-100 Hz, turned on page 3) and the Declog output state (0 D3 off, 1 long press held =
 // release to output, 2 D3 running) (32 fields, the ESP32's MAX_FIELDS frame), then
 // an XOR checksum of everything before '*'. The ESP32 shows
@@ -242,7 +243,7 @@ void sendFrame() {
     unsigned(absInputOn), unsigned(sensorState), unsigned(ecuResetCount),
     unsigned(speedEnc::ecuCode()), unsigned(speedEnc::turnCount),
     unsigned(speedEnc::frontHz()),   // Knob setting in Hz (also while the outputs are cut).
-    unsigned(pageSel::page),         // Page 1-3 (the ESP32 screen follows it).
+    unsigned(pageSel::page),         // Page 1-4 (the ESP32 screen follows it; 4 = CAN).
     unsigned(pageSel::nav), unsigned(pageSel::sel),  // Encoder nav (0 free, 1 select, 2 locked, 3 Declog adjust), selected page.
     unsigned(declogEnc::hz), unsigned(declogEnc::outState()));  // Declog set Hz, output state (0 off, 1 release to output, 2 running).
   if (count < 0 || count > int(sizeof(linkBuffer) - 5)) return;
@@ -428,7 +429,7 @@ void loop() {
     lastReportMs = now;
 
     Serial.print("Page (encoder press): ");
-    Serial.println(pageSel::page == 1 ? "1 SPEED" : pageSel::page == 2 ? "2 SENSOR" : "3 DECLOG");
+    Serial.println(pageSel::page == 1 ? "1 SPEED" : pageSel::page == 2 ? "2 SENSOR" : pageSel::page == 3 ? "3 DECLOG" : "4 CAN");
 
     Serial.print("D7 Frequency: ");
     Serial.print(frequencyHz1, 1);

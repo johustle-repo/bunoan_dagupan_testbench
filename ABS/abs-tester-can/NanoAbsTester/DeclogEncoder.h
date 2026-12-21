@@ -9,13 +9,13 @@
 //   VCC -> 5V, GND -> GND.
 // A6 is analog-only (no internal pull-up), so the button is read with
 // analogRead() and needs the 10 kOhm pull-up (or the module's own).
-//   Single press -> SELECT: turning moves the selection over pages 1-3 (the
+//   Single press -> SELECT: turning moves the selection over pages 1-4 (4 = CAN) (the
 //                   ESP32 footer reads "SELECT n/3" in amber, the dot blinks);
 //                   the page shown and its signals stay. A single press while
 //                   selecting cancels.
 //   Double tap   -> LOCK (while selecting): the selected page is shown and
 //                   its signals run ("LOCKED n/3").
-//   Long press   -> (held 600 ms) from page 1 / 2 or while selecting: jumps
+//   Long press   -> (held 600 ms) from page 1 / 2 / 4 or while selecting: jumps
 //                   to page 3, DECLOG ADJUST ("ADJUST 3/3"), set 0 Hz, D3 off.
 //                   On page 3: D3 outputs the set Hz ONLY WHILE the button is
 //                   held past 600 ms (set 78 Hz -> D3 78 Hz, ESP32 green
@@ -24,7 +24,7 @@
 //                   click when spun quickly. Only the set value changes; D3
 //                   only runs while a long press is held.
 //   Single press in ADJUST -> LOCKED page 3 (the set value stays).
-// Leaving page 3 (double tap lock on page 1 / 2) sets both the set value and
+// Leaving page 3 (double tap lock on page 1 / 2 / 4) sets both the set value and
 // D3 to 0. Turning does nothing outside SELECT / page 3. A single press acts 300 ms
 // after its release, once no second press came (so a double tap is never
 // also a single press).

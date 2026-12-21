@@ -121,6 +121,15 @@ USB serial commands (115200, newline): `MODE,ABS|SCAN|SNIFF|BRIDGE|SIM`, `BAUD,A
 `TXP,<slot>,<id>,<hex>,<ms>` / `TXP,<slot>,OFF`, `FILT,<id>,<mask>` / `FILT,OFF`, `CLRT`,
 `SIMV,<pid>,<hex>`, `SIMDTC,P0113,...`, `HISTCLR`. IDs: 1–3 hex digits = 11-bit, 4–8 = 29-bit.
 
-Differences from the Universal CAN module: no 4" screen or rotary encoder (the ABS tester's 2.8"
-screen keeps its ABS pages; the CAN tools are on the web page and USB serial only), bit rates
-below 25 kbps are not offered, and the CAN tools are not tested on a vehicle yet.
+**LCD page 4 (CAN).** The Nano's page / Declog encoder now has four pages (press, turn to 4, double
+tap); page 4 runs none of the Nano's signals and the 2.8" screen shows the CAN side: the mode, a bus
+lamp with the bit rate (green running, amber searching, red off / bus-off / no bus, grey idle), the
+last message, and a list for the mode: the ABS codes (ABS), RPM / speed / coolant / battery and the
+engine codes (Scan), the five most recently seen IDs with their data (Sniff / Bridge), or the
+simulated values (Simulator). The page only shows; the commands are on the web page and USB serial.
+Without a Nano, swipes reach page 4 too. Flash the Nano and the ESP32 together (the ESP32 must
+accept page 4 from the Nano).
+
+Differences from the Universal CAN module: a 2.8" read-only CAN page instead of the 4" touch
+screen and rotary encoder, bit rates below 25 kbps are not offered, and the CAN tools are not
+tested on a vehicle yet.

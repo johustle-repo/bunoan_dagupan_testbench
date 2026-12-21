@@ -18,7 +18,10 @@
 //           NO SIGNAL when no pulses arrive.
 //   Page 3: one 0-100 Hz DECLOG gauge (the sender's D2) and the DECLOG bar
 //           below (0-100 Hz shown as 0-100 %).
-//   Footer: PAGE n/3 | ABS light | page dots | TCS light | page name
+//   Page 4: CAN (CanView, filled from CanAbs.h / CanTools.h): mode, bus lamp
+//           and bit rate, last message, and per mode the ABS codes, OBD-II
+//           values + engine codes, the latest bus IDs, or the simulator values.
+//   Footer: PAGE n/4 | ABS light | page dots | TCS light | page name
 //   (the ABS / TCS lights on page 1 only).
 // Page change: the Mega's A5 page pot (0-341 page 1, 342-682 page 2,
 // 683-1023 page 3), or a swipe left / right on the touchscreen.
@@ -100,6 +103,28 @@ struct AbsData {
   uint8_t declogOut;             // Declog output: 0 D3 off, 1 long press held (release to output), 2 D3 running.
 };
 
+// Page 4 (CAN): what the CAN side is doing, filled by the sketch from
+// CanAbs.h / CanTools.h (canView() in AbsTester28.ino). Levels: 0 info,
+// 1 ok (green), 2 warning (amber), 3 error (red).
+struct CanView {
+  static constexpr uint8_t ROWS = 5;
+  char mode[8];         // ABS, SCAN, SNIFF, BRIDGE, SIM.
+  uint8_t busLevel;     // Bus lamp: 0 off / fault (red), 1 searching (amber), 2 running (green), 3 idle (grey).
+  char bus[16];         // Beside the lamp, e.g. "500 kbps".
+  char msg[64];         // Last message of the CAN side.
+  uint8_t msgLevel;
+  char title[24];       // List panel title, e.g. "ABS FAULT CODES".
+  char info[32];        // Right of the title, e.g. the make.
+  uint8_t infoLevel;
+  uint8_t rows;         // List rows: a (left column, bold) and b (text).
+  char a[ROWS][12];
+  char b[ROWS][44];
+  uint8_t lvl[ROWS];    // Colour of column a.
+  char empty[44];       // Shown when rows = 0.
+  uint8_t emptyLevel;
+  char foot[56];        // Bottom line: frames, error counters, web address.
+};
+
 inline const char* senderName(AbsData::Sender s) {
   return s == AbsData::MEGA ? "MEGA" : s == AbsData::NANO ? "NANO" : "SENDER";
 }
@@ -167,11 +192,11 @@ constexpr float DCX2 = 160, DCY2 = P2Y + 124, DR2 = 106;
 constexpr int PLATE_W = 88, PLATE_H = 44, PLATE_Y = DCY2 - 46;
 constexpr int DY = 183, DH = 36;                 // DECLOG panel.
 // Footer (both pages): ABS light | page dots | TCS light.
-constexpr int DOTS_X = 140, DOTS_Y = 222, DOTS_W = 40, DOTS_H = 16;
+constexpr int DOTS_X = 134, DOTS_Y = 222, DOTS_W = 52, DOTS_H = 16;
 constexpr int LAMP_X[2] = {88, 188}, LAMP_W = 44, LAMP_H = 16, LAMP_Y = 222;
-constexpr int NAV_X = 6, NAME_X = 234, NAV_W = 80;   // Footer: "PAGE 1/3" left, page name right.
-constexpr uint8_t PAGE_COUNT = 3;
-const char* const PAGE_NAMES[PAGE_COUNT] = {"SPEED", "SENSOR", "DECLOG"};
+constexpr int NAV_X = 6, NAME_X = 234, NAV_W = 80;   // Footer: "PAGE 1/4" left, page name right.
+constexpr uint8_t PAGE_COUNT = 4;
+const char* const PAGE_NAMES[PAGE_COUNT] = {"SPEED", "SENSOR", "DECLOG", "CAN"};
 // Page 3 (placeholder for now).
 constexpr int P3X = 4, P3Y = 37, P3W = 312, P3H = 182;
 
@@ -191,7 +216,7 @@ uint16_t scratch[SCRATCH_PX];
 // then drawn again with every gauge frame.
 uint16_t* dialBg = nullptr;
 
-enum Mode : uint8_t { NONE, LOCKED, PAGE1, PAGE2, PAGE3 } mode = NONE;
+enum Mode : uint8_t { NONE, LOCKED, PAGE1, PAGE2, PAGE3, PAGE4 } mode = NONE;
 uint8_t dialFor = 0;  // Page whose dial is in dialBg (0 = none).
 enum Slot : uint8_t { S_TOP0, S_TOP1, S_LAMPS, S_DOTS, S_BAR0, S_BAR1, S_DECLOG, S_LOCK, S_INPUT, SLOT_COUNT };
 char shown[SLOT_COUNT][40];
@@ -719,11 +744,89 @@ void drawBigBar(uint8_t which, float v, bool have, bool adjust = false, uint8_t 
   });
 }
 
+// ---- Page 4: CAN ----
+// Status panel: CAN title, mode pill, bus lamp + bit rate, last message.
+// List panel: title + info, up to 5 rows (bold left column, text), and a
+// footer line with the frame count, error counters and the web address.
+// Commands are on the web page (http://192.168.4.1/can) and USB serial.
+constexpr int C1Y = 37, C1H = 42, C2Y = 83, C2H = 136;
+uint32_t shownCanKey = 0;
+
+inline uint16_t levelColor(uint8_t l, uint16_t info = MUTED) {
+  return l == 1 ? GREEN : l == 2 ? AMBER : l == 3 ? RED : info;
+}
+
+// Text cut to maxW pixels with ".." at the end.
+void fitText(aa::Buf& b, const AaFont& f, const char* s, int x, int y, int maxW, uint16_t c, aa::Align al = aa::LEFT) {
+  char t[64];
+  strlcpy(t, s, sizeof(t));
+  if (aa::textWidth(f, t) > maxW) {
+    size_t n = strlen(t);
+    while (n > 0 && aa::textWidth(f, t) > maxW) {
+      t[--n] = '\0';
+      if (n >= 2) { t[n - 2] = '.'; t[n - 1] = '.'; }
+    }
+  }
+  aa::text(b, f, t, x, y, c, al);
+}
+
+uint32_t hashText(uint32_t h, const char* s) {
+  for (; *s; s++) h = (h ^ uint8_t(*s)) * 16777619UL;
+  return (h ^ 0xFF) * 16777619UL;
+}
+
+void drawCan(const CanView& v) {
+  // Status panel.
+  render(P3X, C1Y, P3W, C1H, [&](aa::Buf& b) {
+    aa::fill(b, BG);
+    panel(b, P3X, C1Y, P3W, C1H, 8);
+    aa::circle(b, 16, C1Y + 12, 3, ACCENT);
+    aa::text(b, aaLabel, "CAN", 24, C1Y + 17, TEXT, aa::LEFT, 1);
+    const int pillX = 24 + aa::textWidth(aaLabel, "CAN", 1) + 8, pillW = aa::textWidth(aaSmall, v.mode, 1) + 14;
+    aa::roundRect(b, pillX, C1Y + 5, pillW, 16, 8, PANEL, ACCENT, 1);
+    aa::text(b, aaSmall, v.mode, pillX + pillW / 2, C1Y + 17, ACCENT, aa::CENTER, 1);
+    const uint16_t lc = v.busLevel == 3 ? MUTED : levelColor(v.busLevel);
+    const float lx = P3X + P3W - 14, ly = C1Y + 12;
+    ecuLight(b, lx, ly, lc, v.busLevel != 3);
+    aa::text(b, aaLabel, v.bus, lx - 13, C1Y + 17, v.busLevel == 3 ? MUTED : lc, aa::RIGHT, 1);
+    fitText(b, aaSmall, v.msg, 12, C1Y + 35, P3W - 18, levelColor(v.msgLevel));
+  });
+  // List panel.
+  render(P3X, C2Y, P3W, C2H, [&](aa::Buf& b) {
+    aa::fill(b, BG);
+    panel(b, P3X, C2Y, P3W, C2H, 8);
+    aa::text(b, aaLabel, v.title, 12, C2Y + 18, ACCENT, aa::LEFT, 1);
+    const int tw = aa::textWidth(aaLabel, v.title, 1);
+    fitText(b, aaSmall, v.info, P3X + P3W - 10, C2Y + 17, P3W - tw - 30, levelColor(v.infoLevel), aa::RIGHT);
+    aa::fillRect(b, P3X + 8, C2Y + 25, P3W - 16, 1, PANEL_EDGE);
+    if (!v.rows) fitText(b, aaLabel, v.empty, W / 2, C2Y + 66, P3W - 20, levelColor(v.emptyLevel), aa::CENTER);
+    for (uint8_t i = 0; i < v.rows && i < CanView::ROWS; i++) {
+      const int y = C2Y + 44 + i * 18;
+      aa::text(b, aaLabel, v.a[i], 12, y, levelColor(v.lvl[i], TEXT), aa::LEFT, 1);
+      fitText(b, aaSmall, v.b[i], 96, y - 1, P3W - 96, MUTED);
+    }
+    fitText(b, aaSmall, v.foot, W / 2, C2Y + C2H - 6, P3W - 16, DIM, aa::CENTER);
+  });
+}
+
+void canPage(const CanView* v) {
+  if (!v) return;
+  uint32_t h = 2166136261UL;
+  h = hashText(h, v->mode); h = hashText(h, v->bus); h = hashText(h, v->msg); h = hashText(h, v->title);
+  h = hashText(h, v->info); h = hashText(h, v->empty); h = hashText(h, v->foot);
+  for (uint8_t i = 0; i < v->rows && i < CanView::ROWS; i++) { h = hashText(h, v->a[i]); h = hashText(h, v->b[i]); h = h * 31 + v->lvl[i]; }
+  h = h * 31 + v->rows; h = h * 31 + v->busLevel; h = h * 31 + v->msgLevel; h = h * 31 + v->infoLevel; h = h * 31 + v->emptyLevel;
+  if (h == shownCanKey) return;
+  shownCanKey = h;
+  drawCan(*v);
+}
+
 // ---- Frames ----
 
 void forget() {
   memset(shown, 0, sizeof(shown));
   shownGaugeKey[0] = shownGaugeKey[1] = -1;
+  shownCanKey = 0;
 }
 
 // Draws the page's static dial into dialBg.
@@ -964,19 +1067,20 @@ inline float ease(float& shownV, float target, float snap) {
   return shownV;
 }
 
-// Call every loop. page: 1-3; sel: the page the knob is pointing at while
+// Call every loop. page: 1-4 (4 = CAN, drawn from can); sel: the page the knob is pointing at while
 // selecting, 0 when not selecting; locked: the encoder holds the page.
-void update(const AbsData& d, uint8_t page, uint8_t sel = 0, bool locked = false, bool declogAdj = false) {
+void update(const AbsData& d, uint8_t page, uint8_t sel = 0, bool locked = false, bool declogAdj = false,
+            const CanView* can = nullptr) {
   const uint32_t now = millis();
   const bool running = d.link == AbsData::LIVE && d.keyOn;
-  const Mode want = page == 3 ? PAGE3 : page == 2 ? PAGE2 : running ? PAGE1 : LOCKED;
+  const Mode want = page == 4 ? PAGE4 : page == 3 ? PAGE3 : page == 2 ? PAGE2 : running ? PAGE1 : LOCKED;
   if (want != mode) {
     // The switch-on self-test runs when page 1 comes up with live data after
     // the waiting / no link screen (not when coming back from page 2).
     if (want == PAGE1 && (mode == LOCKED || mode == NONE)) { selfTestActive = true; selfTestStartMs = now; }
     if (want != PAGE1) selfTestActive = false;
     clearScreen();
-    if (want != LOCKED) cacheDial(want == PAGE1 ? 1 : want == PAGE2 ? 2 : 3);
+    if (want != LOCKED && want != PAGE4) cacheDial(want == PAGE1 ? 1 : want == PAGE2 ? 2 : 3);
     mode = want;
     lastGaugeMs = lastTextMs = 0;
   }
@@ -1041,6 +1145,7 @@ void update(const AbsData& d, uint8_t page, uint8_t sel = 0, bool locked = false
   navFooter(page, sel, locked, declogAdj);
   if (mode == LOCKED) { lockedText(d); return; }
   topRow(d, running, selfTest, mode == PAGE1);  // ABS / TCS lights on page 1 only.
+  if (mode == PAGE4) { canPage(can); return; }
   if (mode == PAGE1) {
     // REAR speed bar (the self-test sweeps it with the needle).
     const float rear = selfTest ? sinf(PI * testMs / SELF_TEST_MS) * ABS_SPEED_MAX

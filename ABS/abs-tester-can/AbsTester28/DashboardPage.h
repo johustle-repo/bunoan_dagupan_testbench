@@ -202,7 +202,7 @@ footer{gap:10px 14px;font-size:14px}.lamp{font-size:15px}.gauge h2{font-size:14p
  <span class="lamp" id="absLamp"><i></i>ABS</span><span class="lamp" id="tcsLamp"><i></i>TCS</span>
  <span class="lamp" id="brakeLamp"><i></i>BRAKE</span><span class="lamp r" id="ecuLamp"><i></i>ECU RESET</span>
  <span class="key"><i class="dot" id="keyDot"></i><span id="keyText">KEY OFF</span></span>
- <span class="chip" id="pageChip">LCD 1/3 SPEED</span>
+ <span class="chip" id="pageChip">LCD 1/4 SPEED</span>
  <span class="gens" id="gens"></span><span class="stamp" id="stamp"></span>
 </footer>
 </main>
@@ -289,7 +289,7 @@ function logicFrame(t){const dt=Math.min((t-lastT)/1000,.2);lastT=t;
 requestAnimationFrame(logicFrame);
 function volts(id,v){if(typeof v!=='number'){$(id).textContent='—';return;}
  const [w,f]=v.toFixed(2).split('.');$(id).innerHTML=`${w}<small>.${f}</small><em>V</em>`;}
-const PAGES=['SPEED','SENSOR','DECLOG'];
+const PAGES=['SPEED','SENSOR','DECLOG','CAN'];
 function show(d){
  const live=d.link==='live',on=live&&d.key;
  // Banner: why the sender's readings are missing (the speed sensor keeps going).
@@ -303,8 +303,8 @@ function show(d){
  for(const id of['frontCard','declogCard','ref1Tile','batTile'])$(id).classList.toggle('stale',!on);
  $('keyDot').className='dot'+(on?' on':'');$('keyText').textContent=on?'KEY ON':'KEY OFF';
  // LCD page chip: the page shown (the Nano page / Declog encoder press cycles them).
- const pg=d.page>=1&&d.page<=3?d.page:1;
- $('pageChip').textContent=`LCD ${pg}/3 ${PAGES[pg-1]}`;$('pageChip').className='chip';
+ const pg=d.page>=1&&d.page<=4?d.page:1;
+ $('pageChip').textContent=`LCD ${pg}/4 ${PAGES[pg-1]}`;$('pageChip').className='chip';
  // Generator settings (no pin names, as on the LCD). With the KY-040 speed
  // encoder (speed_encoder "rear" / "front") REAR / FRONT come from it and the
  // wheel it adjusts is amber, with ADJUST on its gauge (FRONT) or bar (REAR);
