@@ -956,4 +956,14 @@ void draw(bool fresh) {
 
 void begin() { ad::page4Draw = draw; }
 
+// For /api/live: where the LCD menu is, so the web CAN card can follow it.
+String uiJson() {
+  String j = F("{\"tab\":\"");
+  j += TAB_NAME[focus == F_TABS ? tabCur : tabOpen];
+  j += F("\",\"focus\":\""); j += focusName();
+  j += F("\",\"item\":\""); if (focus != F_TABS) j += curItem().label;
+  j += F("\"}");
+  return j;
+}
+
 }  // namespace canScreen

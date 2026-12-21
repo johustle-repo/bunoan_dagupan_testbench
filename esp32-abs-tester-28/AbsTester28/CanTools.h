@@ -1024,8 +1024,17 @@ String stateJson() {
     for (uint8_t b = 0; b < s.len; b++) j += hex2(s.data[b]);
     j += F("\",\"p\":"); j += s.period; j += '}';
   }
+  // SIM values: {"0C":"0D48",...}.
+  j += F("],\"sim\":{");
+  for (uint8_t i = 0; i < SIM_COUNT; i++) {
+    if (i) j += ',';
+    j += '"'; j += hex2(sim[i].pid); j += F("\":\"");
+    j += hex2(sim[i].a);
+    if (sim[i].len == 2) j += hex2(sim[i].b);
+    j += '"';
+  }
   // SIM codes.
-  j += F("],\"sim_dtcs\":[");
+  j += F("},\"sim_dtcs\":[");
   for (uint8_t i = 0; i < simDtcN; i++) {
     char c[6];
     const uint16_t v = simDtc[i];

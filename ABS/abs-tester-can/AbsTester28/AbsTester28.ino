@@ -256,6 +256,7 @@ String liveJson() {
   json += F(",\"uptime_ms\":"); json += millis();
   json += F(",\"can\":"); json += canAbs::json();  // CAN ABS fault codes (CanAbs.h).
   json += F(",\"can_mode\":\""); json += canTools::MODE_NAME[canTools::mode]; json += '"';  // CanTools.h mode.
+  json += F(",\"can_ui\":"); json += canScreen::uiJson();  // LCD page 4 menu (CanScreen.h): the web CAN card follows it.
   json += '}';
   return json;
 }

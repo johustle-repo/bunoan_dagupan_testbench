@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 // Wi-Fi dashboard for the ABS tester, served from flash at http://192.168.4.1/.
-// Shows everything the three LCD pages show, on one screen:
+// Shows everything the four LCD pages show, on one screen:
 //   header: SEN VCC (REF1) | BAT;
 //   row 1 (LCD page 1): the FRONT 0-250 km/h speedometer (green) with the
 //     REAR speed bar below it and the real ABS ECU lamp (Online / Offline /
@@ -12,6 +12,8 @@
 //     the speed text without a bar, the LOW (yellow) / HIGH (green) logic
 //     lamps, and the sensor fault messages) and DECLOG (LCD page 3: 0-100 Hz
 //     gauge with the 0-100 % bar);
+//   CAN card (LCD page 4): bus lamp, tabs ABS / OBD / BUS / SIM / LOG with
+//     their controls; follows the LCD CAN menu while the LCD is on page 4;
 //   footer: round ABS / TCS / BRAKE / ECU RESET lights, KEY ON, the LCD page
 //     chip, the generator settings (Nano: REAR / FRONT from its EC11 knob,
 //     DECLOG from its pot).
@@ -90,7 +92,8 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:10px
 .lamp.y.lit i{background:radial-gradient(circle at 35% 35%,#fff6b3 0,#ffd82a 55%);box-shadow:0 0 14px rgba(255,216,42,.75)}
 .lamp.g.lit i{background:radial-gradient(circle at 35% 35%,#c9ffe0 0,var(--green) 55%);box-shadow:0 0 14px rgba(61,220,132,.75)}
 .lamp.r.lit i{background:radial-gradient(circle at 35% 35%,#ffc9c9 0,var(--red) 55%);box-shadow:0 0 14px rgba(255,75,75,.75)}
-.logic{display:flex;justify-content:center;gap:24px;padding-top:2px}
+.logic{display:flex;justify-content:center;gap:24px}  /* In the SPEED row (no bar there): the dial keeps the height. */
+.bar-row.lo b,.bar-row.lo strong{visibility:hidden}
 .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;transition:opacity .4s}
 .absring{display:block;margin:0 auto;flex:none}
 #splash{background:#000;flex-direction:column;z-index:2}
@@ -112,7 +115,7 @@ footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:10px
 76%{transform:translate(4px,0);clip-path:inset(15% 0 60% 0);filter:drop-shadow(-3px 0 #ff2a55) drop-shadow(3px 0 #00c8ff)}
 78%{transform:none;filter:none;clip-path:none}
 100%{transform:none;filter:none;clip-path:none}}
-/* CAN ABS fault codes (SN65HVD230 on GPIO21 / GPIO22, CanAbs.h). */
+/* CAN (SN65HVD230 on GPIO21 / GPIO22, CanAbs.h / CanTools.h). */
 .can{padding:10px 14px 12px;display:grid;gap:8px;--c:var(--accent)}
 .can h2{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font-size:15px;font-weight:700;letter-spacing:1px;color:var(--c)}
 .can h2 small{font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--muted)}
@@ -131,6 +134,44 @@ border:1px solid var(--edge);background:var(--panel2);color:var(--text);cursor:p
 .dtc span{font-size:14px}.dtc small{font-size:12px;color:var(--muted)}
 .tag{display:inline-block;margin-right:6px;padding:0 7px;border-radius:999px;border:1px solid currentColor;font-size:11px;font-weight:700}
 .tag.bad{color:var(--red)}.tag.warn{color:var(--amber)}.tag.ok{color:var(--green)}.tag.info{color:var(--accent)}
+/* CAN card (as LCD page 4): bus lamp, tabs ABS / OBD / BUS / SIM / LOG. */
+.busst{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.busst i{width:11px;height:11px;border-radius:50%;background:var(--dim)}
+.busst.l0 i{background:var(--red);box-shadow:0 0 8px var(--red)}.busst.l0{color:var(--red)}
+.busst.l1 i{background:var(--amber);box-shadow:0 0 8px var(--amber)}.busst.l1{color:var(--amber)}
+.busst.l2 i{background:var(--green);box-shadow:0 0 8px var(--green)}.busst.l2{color:var(--green)}
+.lcdui{font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--amber);border:1px solid rgba(255,181,71,.45);border-radius:8px;padding:3px 9px}
+.ctabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.ctabs button{position:relative;font:inherit;font-size:15px;font-weight:800;letter-spacing:1.5px;padding:7px 4px;border-radius:10px;
+border:1px solid var(--edge);background:var(--panel2);color:var(--muted);cursor:pointer}
+.ctabs button.run{background:rgba(79,210,245,.16);color:var(--accent);border-color:rgba(79,210,245,.5)}
+.ctabs button.on{color:var(--text);border-color:var(--text)}
+.ctabs button.lcd::after{content:'LCD';position:absolute;top:-7px;right:6px;font-size:9px;letter-spacing:.5px;padding:0 5px;border-radius:6px;background:var(--amber);color:#05080d}
+.ctabs button i{position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:50%}
+.cpane{display:grid;gap:8px}
+.sub{font-size:13px;color:var(--muted)}.warnt{color:var(--amber)}
+.scroll{max-height:34vh;overflow:auto}
+.ctiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.ctile{padding:8px 12px;border-radius:10px;border:1px solid var(--edge);background:var(--track);display:grid;gap:2px}
+.ctile span{font-size:12px;font-weight:700;letter-spacing:.8px;color:var(--muted)}
+.ctile strong{font-size:24px;font-weight:800}.ctile strong small{font-size:13px;color:var(--muted);margin-left:4px}
+.ctile input{width:100%;accent-color:var(--amber)}
+.codes{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}.codes b{letter-spacing:1px}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 16px;font-size:14px}
+.plist div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--edge);padding:3px 0}
+.plist span{color:var(--muted)}.plist .na{color:var(--dim)}
+table.ids{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ids th{text-align:left;font-size:11px;letter-spacing:.8px;color:var(--muted);padding:3px 8px;position:sticky;top:0;background:var(--panel)}
+.ids td{padding:3px 8px;border-top:1px solid var(--edge);font-family:ui-monospace,Consolas,monospace}
+.ids tr{cursor:pointer}.ids tr:hover td{background:rgba(79,210,245,.08)}
+.ids td:first-child{color:var(--accent);font-weight:700}.ids .old td{color:var(--dim)}
+.ids .c{color:var(--amber);font-weight:700}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.cols h3{margin:0 0 6px;font-size:13px;letter-spacing:1px;color:var(--accent)}.cols h3 small{color:var(--muted);font-weight:600;letter-spacing:0}
+.hrow{display:grid;grid-template-columns:auto 1fr;gap:1px 10px;padding:5px 0;border-bottom:1px solid var(--edge);font-size:14px}
+.hrow b{font-size:12px;letter-spacing:.8px;color:var(--accent)}.hrow b.clr{color:var(--amber)}.hrow small{grid-column:2;color:var(--muted);font-size:12px}
+.ev{font-size:13px;padding:3px 0;border-bottom:1px solid var(--edge);display:flex;gap:10px}.ev small{color:var(--dim);flex:none;width:58px}
+.ev.l1{color:var(--green)}.ev.l2{color:var(--amber)}.ev.l3{color:var(--red)}
 .gone{opacity:0;pointer-events:none}
 @keyframes fade{from{opacity:0}}
 [hidden]{display:none!important}
@@ -148,11 +189,15 @@ footer{gap:10px 14px;font-size:14px}.lamp{font-size:15px}.gauge h2{font-size:14p
 @media(min-width:641px) and (max-width:1099px){.wide svg{max-width:600px}}
 @media(min-width:1100px){
  main{max-width:1500px;padding:18px 24px 22px;gap:14px;
-  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) minmax(0,1fr) auto auto;
-  grid-template-areas:"head head" "banner banner" "front sensor" "front declog" "can can" "foot foot"}
+  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto auto var(--g) var(--g) auto auto;
+  grid-template-areas:"head head" "banner banner" "front sensor" "front declog" "foot foot" "can can";
+  /* The gauges fill the first screen (as before the CAN card); the CAN card sits
+     below the footer: scroll down to it. --fix: header, banner, footer, gaps. */
+  --fix:272px;--g:max(170px,calc((100vh - var(--fix)) / 2));--g:max(170px,calc((100dvh - var(--fix)) / 2))}
+ main:has(#banner[hidden]){--fix:191px}
  .row{display:contents}
  header{grid-area:head}#banner{grid-area:banner}#frontCard{grid-area:front}#sensorCard{grid-area:sensor}#declogCard{grid-area:declog}#canCard{grid-area:can}footer{grid-area:foot}
- #canDtcs{max-height:22vh;overflow:auto}
+ .scroll{max-height:26vh}
  /* Each dial takes the space left in its card and scales to fit it. */
  .gauge{display:flex;flex-direction:column;min-height:0}
  .gauge>*{flex:none}
@@ -161,12 +206,13 @@ footer{gap:10px 14px;font-size:14px}.lamp{font-size:15px}.gauge h2{font-size:14p
  .gauge h2{font-size:17px}.bar-row strong{font-size:24px}.bar-row b{font-size:17px}
  .lamp{font-size:18px}.lamp i{width:20px;height:20px}footer{font-size:16px}}
 @media(min-width:1600px){
- main{max-width:1840px;padding:24px 32px 26px;gap:18px}
+ main{max-width:1840px;padding:24px 32px 26px;gap:18px;--fix:313px}
+ main:has(#banner[hidden]){--fix:228px}
  .tile strong{font-size:48px}.tile span{font-size:18px}
  .gauge h2{font-size:20px}.bar-row strong{font-size:28px}.bar-row b{font-size:19px}
  .lamp{font-size:20px}.lamp i{width:22px;height:22px}footer{font-size:18px;padding:12px 20px}}
 /* Laptop / PC tall enough: the whole dashboard fits the screen (no scrolling). */
-@media(min-width:1100px) and (min-height:620px){main{height:100vh;height:100dvh}}
+/* Laptop / PC: the gauges and footer fit the first screen, the CAN card below. */
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01s!important}}
 </style></head><body><main>
 <header>
@@ -188,15 +234,44 @@ footer{gap:10px 14px;font-size:14px}.lamp{font-size:15px}.gauge h2{font-size:14p
  <section class="panel gauge" style="--c:var(--accent)" id="declogCard"></section>
 </div>
 <section class="panel can" id="canCard">
- <h2>CAN ABS FAULT CODES<small id="canInfo">—</small><span class="tools"><a href="/can#hist">HISTORY</a><a href="/can">CAN TOOLS &rarr;</a></span></h2>
- <div class="canbar">
-  <select id="canMake" aria-label="Make"><option value="0">Any make</option><option value="1">Toyota / Lexus / Subaru</option>
-   <option value="2">Honda / Acura</option><option value="3">Nissan / Infiniti</option><option value="4">Hyundai / Kia</option>
-   <option value="5">Ford / Mazda</option><option value="6">VW / Audi / Skoda / Seat</option></select>
-  <button class="go" id="canFind">FIND</button><button class="go" id="canRead">READ</button><button class="danger" id="canClear">CLEAR</button>
-  <span class="canmsg" id="canMsg"></span>
+ <h2>CAN<span class="busst" id="canBus"><i></i><b id="canRate">—</b></span><small id="canInfo">—</small>
+  <span class="tools"><span class="lcdui" id="canLcd" hidden></span><a href="/can">CAN TOOLS &rarr;</a></span></h2>
+ <nav class="ctabs" id="canTabs"><button data-t="ABS">ABS</button><button data-t="OBD">OBD</button><button data-t="BUS">BUS</button><button data-t="SIM">SIM</button><button data-t="LOG">LOG</button></nav>
+ <div class="canmsg" id="canMsg"></div>
+ <div class="cpane" id="pane-ABS">
+  <div class="canbar">
+   <select id="canMake" aria-label="Make"><option value="0">Any make</option><option value="1">Toyota / Lexus / Subaru</option>
+    <option value="2">Honda / Acura</option><option value="3">Nissan / Infiniti</option><option value="4">Hyundai / Kia</option>
+    <option value="5">Ford / Mazda</option><option value="6">VW / Audi / Skoda / Seat</option></select>
+   <button class="go" id="canFind">FIND</button><button class="go" id="canRead">READ</button><button class="danger" id="canClear">CLEAR</button>
+  </div>
+  <div class="dtcs scroll" id="canDtcs"></div>
  </div>
- <div class="dtcs" id="canDtcs"></div>
+ <div class="cpane" id="pane-OBD" hidden>
+  <div class="canbar"><button class="go start" data-mode="SCAN" id="obdStart">START OBD SCAN</button>
+   <button class="go" id="obdRead">READ CODES</button><button class="danger" id="obdClear">CLEAR CODES</button><button class="go" id="obdVin">READ VIN</button>
+   <span class="sub" id="obdInfo"></span></div>
+  <div class="ctiles" id="obdTiles"></div>
+  <div class="codes" id="obdCodes"></div>
+  <div class="plist scroll" id="obdPids"></div>
+ </div>
+ <div class="cpane" id="pane-BUS" hidden>
+  <div class="canbar"><button class="go start" data-mode="SNIFF" id="busStart">START BUS MONITOR</button>
+   <select id="busMode" aria-label="Bus mode"><option value="SNIFF">SNIFF (listen only)</option><option value="BRIDGE">BRIDGE (ACKs)</option></select>
+   <button id="busFiltOff">FILTER OFF</button><button id="busReset">RESET TABLE</button><span class="sub" id="busInfo"></span></div>
+  <div class="scroll"><table class="ids"><thead><tr><th>ID</th><th>DATA</th><th>COUNT</th><th>PERIOD</th></tr></thead><tbody id="busRows"></tbody></table></div>
+  <small class="sub">Click an ID to show only that ID. Changed bytes are amber.</small>
+ </div>
+ <div class="cpane" id="pane-SIM" hidden>
+  <div class="canbar"><button class="go" id="simToggle">START SIMULATOR</button>
+   <select id="simCodes" aria-label="Simulated codes"></select><span class="sub warnt">Bench only: never connect the simulator to a vehicle.</span></div>
+  <div class="ctiles" id="simTiles"></div>
+ </div>
+ <div class="cpane" id="pane-LOG" hidden>
+  <div class="cols"><div><h3>HISTORY <small>reads / clears, kept after power off</small></h3><div class="scroll" id="logHist"></div>
+   <div class="canbar"><button class="danger" id="histClr">CLEAR HISTORY</button></div></div>
+   <div><h3>EVENTS</h3><div class="scroll" id="logEv"></div></div></div>
+ </div>
 </section>
 <footer class="panel">
  <span class="lamp" id="absLamp"><i></i>ABS</span><span class="lamp" id="tcsLamp"><i></i>TCS</span>
@@ -246,9 +321,9 @@ function card(p,o){
  <rect x="94" y="101" width="72" height="42" rx="8" fill="var(--plate)" stroke="#22303f" id="${p}Plate"/>
  <text x="130" y="113" text-anchor="middle" font-size="8" fill="var(--muted)" letter-spacing=".5" id="${p}Unit">${o.unit}</text>
  <text x="130" y="138" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)" class="num" id="${p}Val">--</text>
-</svg><div class="bar-row" id="${p}Row"><b id="${p}BarName">${o.bar}</b>${o.noBar?'<span></span>':`<div class="track"><div class="fill" id="${p}Bar"></div></div>`}<strong class="num"><span id="${p}Text">--</span><small>${o.pct?'%':o.unit}</small></strong></div>
+</svg><div class="bar-row" id="${p}Row"><b id="${p}BarName">${o.bar}</b>${o.noBar?(o.logic?'<div class="logic"><span class="lamp y" id="loLamp"><i></i>LOW</span><span class="lamp g" id="hiLamp"><i></i>HIGH</span></div>':'<span></span>'):`<div class="track"><div class="fill" id="${p}Bar"></div></div>`}<strong class="num"><span id="${p}Text">--</span><small>${o.pct?'%':o.unit}</small></strong></div>
  <div class="err" id="${p}Err" hidden><span id="${p}ErrTitle">NO SPEED SENSOR READING</span><small id="${p}ErrText">Check the sensor and its wire</small></div>
- ${o.logic?'<div class="logic"><span class="lamp y" id="loLamp"><i></i>LOW</span><span class="lamp g" id="hiLamp"><i></i>HIGH</span></div>':''}`;}
+ `;}
 for(const p in D)card(p,D[p]);
 // v: reading in the dial's unit; have false: needle parked, "--".
 // bv / bhave: the bar's own reading (defaults to the dial's).
@@ -264,7 +339,7 @@ function setDial(p,v,have,bv=v,bhave=have){
 // instead of the speed row (Nano D6 check: open / short or stuck HIGH).
 function sensorFault(on,fault){
  $('sensorErrTitle').textContent=fault==='open_short'?'OPEN OR SHORT SENSOR':fault==='stuck_high'?'NO PULSE (STUCK HIGH)':'NO SPEED SENSOR READING';
- $('sensorCard').classList.toggle('fault',on);$('sensorErr').hidden=!on;$('sensorRow').hidden=on;
+ $('sensorCard').classList.toggle('fault',on);$('sensorErr').hidden=!on;$('sensorRow').classList.toggle('lo',on);  // Fault: the LOW / HIGH lamps stay.
  $('sensorUnit').textContent=on?'NO SIGNAL':'km/h';$('sensorUnit').setAttribute('fill',on?'var(--red)':'var(--muted)');
  $('sensorPlate').setAttribute('stroke',on?'var(--red)':'#22303f');}
 // Round warning lights: "on" steady, "flash" blinks at 2 Hz.
@@ -370,30 +445,118 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const meaning=(c,m)=>(DB[m]&&DB[m][c])||DB.G[c]||({C:'Brake / chassis fault',U:'Communication fault',B:'Body fault',P:'Engine fault'}[c[0]]+' (see service manual)');
 function tags(st){const v=parseInt(st,16),t=[v&1?['Active now','bad']:['Not active now','ok']];
  if(v&8)t.push(['Stored','warn']);if(v&4)t.push(['Pending','info']);if(v&128)t.push(['Lamp on','bad']);return t;}
-let canLocal='',canDtcKey='';
-async function canCmd(q){canLocal='';try{const r=await(await fetch('/api/can?q='+encodeURIComponent(q),{cache:'no-store'})).json();
- if(!r.ok)canLocal=r.err;}catch(e){canLocal='Could not reach the tester';}}
+// ---- CAN card (as LCD page 4): tabs ABS / OBD / BUS / SIM / LOG ----
+// The tab shown follows the LCD's CAN menu while the LCD is on page 4 (until
+// a tab is clicked here; turning to another LCD tab follows it again),
+// otherwise the running CAN mode. /api/live carries the ABS reader (d.can),
+// the mode and the LCD menu; /api/canstate (1 s) the CAN tools; /api/sniff
+// (1 s, BUS tab only) the ID table.
+let canLocal='',canDtcKey='',canView='ABS',canPinned=false,lcdTab='',st=null,sniff=null,lastMode='';
+const TAB_OF={ABS:'ABS',SCAN:'OBD',SNIFF:'BUS',BRIDGE:'BUS',SIM:'SIM'};
+async function canCmd(q,done){canLocal='';try{const r=await(await fetch('/api/can?q='+encodeURIComponent(q),{cache:'no-store'})).json();
+ if(!r.ok)canLocal=q.split(',')[0]+': '+r.err;}catch(e){canLocal='Could not reach the tester';}$('canMsg').className='canmsg l3';$('canMsg').textContent=canLocal;
+ if(done)done();setTimeout(stPoll,300);}
 $('canFind').onclick=()=>canCmd('FIND,'+$('canMake').value);
 $('canRead').onclick=()=>canCmd('READ');
 $('canClear').onclick=()=>{if(confirm('Clear the ABS fault codes?\n\nRepair the fault first. The tester reads the codes again right after.'))canCmd('CLEAR');};
-function showCan(c,mode){
- if(!c){$('canInfo').textContent='no data';return;}
- // CAN tools (/can) running another mode: FIND / READ / CLEAR switch the bus back to ABS.
- if(mode&&mode!=='ABS'){$('canInfo').innerHTML='<span class="canmode">CAN tools in '+esc(mode)+' mode</span> · FIND / READ / CLEAR switch back to ABS';
-  $('canFind').disabled=false;$('canRead').disabled=$('canClear').disabled=!c.req;
-  $('canMsg').className='canmsg l3';$('canMsg').textContent=canLocal;return;}
- const busy=c.phase==='listen'||c.phase==='find'||c.phase==='busy',found=c.make>0;
- $('canFind').disabled=busy||c.phase==='off';$('canRead').disabled=busy||!found;$('canClear').disabled=busy||!found;
- $('canInfo').textContent=(c.phase==='off'?'CAN OFF (check the SN65HVD230)':found?`${c.make_name} · ${c.req} → ${c.resp}`:'no module yet')
-  +(c.kbps?` · ${c.kbps} kbps`:'')+` · ${c.rx} frames`;
- $('canMsg').className='canmsg l'+(canLocal?3:c.level);$('canMsg').textContent=canLocal||c.msg;
+$('obdStart').onclick=()=>canCmd('MODE,SCAN');$('busStart').onclick=()=>canCmd('MODE,SNIFF');
+$('obdRead').onclick=()=>canCmd('OBDREAD');$('obdVin').onclick=()=>canCmd('VIN');
+$('obdClear').onclick=()=>{if(confirm('Clear the engine codes (OBD-II mode 04)?\n\nIgnition ON, engine OFF. This also resets the readiness monitors.'))canCmd('OBDCLEAR');};
+$('busMode').onchange=e=>canCmd('MODE,'+e.target.value);
+$('busFiltOff').onclick=()=>canCmd('FILT,OFF');$('busReset').onclick=()=>canCmd('CLRT');
+$('histClr').onclick=()=>{if(confirm('Empty the read / clear history?'))canCmd('HISTCLR');};
+$('simToggle').onclick=()=>{if(st&&st.mode==='SIM')canCmd('MODE,ABS');
+ else if(confirm('Start the OBD-II ECU simulator?\n\nBench only: it answers on the CAN bus as an engine ECU. Never connect it to a vehicle.'))canCmd('MODE,SIM');};
+document.querySelectorAll('#canTabs button').forEach(b=>b.onclick=()=>{canView=b.dataset.t;canPinned=true;renderCan();});
+// OBD-II PIDs: name, value from the bytes, unit.
+const pct=b=>Math.round(b[0]*100/255),w=b=>b[0]*256+b[1];
+const PD={'01':['Monitor',b=>`MIL ${b[0]&128?'ON':'off'}, ${b[0]&127} DTC`,''],'04':['Load',pct,'%'],'05':['Coolant',b=>b[0]-40,'°C'],
+'0B':['MAP',b=>b[0],'kPa'],'0C':['RPM',b=>Math.round(w(b)/4),'rpm'],'0D':['Speed',b=>b[0],'km/h'],'0E':['Timing',b=>(b[0]/2-64).toFixed(1),'°'],
+'0F':['Intake air',b=>b[0]-40,'°C'],'10':['MAF',b=>(w(b)/100).toFixed(2),'g/s'],'11':['Throttle',pct,'%'],'1F':['Run time',w,'s'],
+'2F':['Fuel level',pct,'%'],'33':['Baro',b=>b[0],'kPa'],'42':['Battery',b=>(w(b)/1000).toFixed(2),'V'],'46':['Ambient',b=>b[0]-40,'°C'],'5C':['Oil temp',b=>b[0]-40,'°C']};
+const bytes=h=>{const b=[];for(let i=0;i+1<h.length;i+=2)b.push(parseInt(h.substr(i,2),16));return b;};
+function pidVal(p,h){const d=PD[p],b=bytes(h);if(!d)return[h,''];try{return[String(d[1](b)),d[2]];}catch(e){return[h,''];}}
+const TILES=[['0C','RPM'],['0D','SPEED'],['05','COOLANT'],['42','BATTERY'],['04','LOAD'],['11','THROTTLE']];
+function tile(label,v,u){return`<div class="ctile"><span>${label}</span><strong class="num">${esc(v)}<small>${esc(u)}</small></strong></div>`;}
+// Simulator sliders: PID, label, min, max, step, value from bytes, bytes from value.
+const SIMS=[['0C','RPM',0,8000,50,b=>Math.round(w(b)/4),v=>(v*4).toString(16).padStart(4,'0')],
+['0D','SPEED km/h',0,250,1,b=>b[0],v=>(+v).toString(16).padStart(2,'0')],
+['05','COOLANT °C',-40,150,1,b=>b[0]-40,v=>(+v+40).toString(16).padStart(2,'0')],
+['11','THROTTLE %',0,100,1,pct,v=>Math.round(v*255/100).toString(16).padStart(2,'0')]];
+const SIM_SETS=[['','none'],['P0113','P0113 intake air temp high'],['P0300','P0300 random misfire'],['P0420','P0420 catalyst'],['C0035','C0035 LF wheel speed'],['P0113,P0300,P0420','3 codes']];
+$('simCodes').innerHTML=SIM_SETS.map(s=>`<option value="${s[0]}">Codes: ${s[1]}</option>`).join('');
+$('simCodes').onchange=e=>canCmd('SIMDTC'+(e.target.value?','+e.target.value:''));
+$('simTiles').innerHTML=SIMS.map(s=>`<div class="ctile"><span>${s[1]}</span><strong class="num" id="sv${s[0]}">--</strong>
+ <input type="range" min="${s[2]}" max="${s[3]}" step="${s[4]}" id="sr${s[0]}" aria-label="${s[1]}"></div>`).join('');
+let simTimer=0;
+SIMS.forEach(s=>{const r=$('sr'+s[0]);r.oninput=()=>{$('sv'+s[0]).textContent=r.value;clearTimeout(simTimer);
+ simTimer=setTimeout(()=>canCmd('SIMV,'+s[0]+','+s[6](r.value)),120);};});
+function ago(ms){const s=Math.round(ms/1000);return s<60?s+'s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h';}
+function when(h){return h.boot===st.boot?ago((st.up_s-h.sec)*1000)+' ago':`boot ${h.boot} +${Math.floor(h.sec/60)}:${String(h.sec%60).padStart(2,'0')}`;}
+// Bus lamp: 0 red (off / bus-off / no bus), 1 amber (searching), 2 green (running), 3 grey (idle).
+function busLevel(c){if(!st)return[3,'—'];if(st.bus==='off'||(c&&c.phase==='off'))return[0,'CAN OFF'];if(st.bus==='bus_off')return[0,'BUS-OFF'];
+ if(st.mode==='ABS'){if(c&&(c.phase==='listen'||c.phase==='find'||c.phase==='busy'))return[1,'searching'];return[c&&c.make>0?2:3,st.kbps+' kbps'];}
+ if(st.phase==='NOBUS')return[0,'NO BUS'];if(st.phase!=='RUN')return[1,'searching'];return[2,st.kbps+' kbps'];}
+let lastC=null,lastUi=null,lastPage=0;
+function showCan(c,mode,ui,page){lastC=c;lastUi=ui;lastPage=page;
+ if(mode&&mode!==lastMode){lastMode=mode;setTimeout(stPoll,50);}
+ if(page===4&&ui&&ui.tab!==lcdTab){lcdTab=ui.tab;canPinned=false;}
+ if(!canPinned)canView=page===4&&ui?ui.tab:TAB_OF[mode]||'ABS';
+ renderCan();}
+function renderCan(){const c=lastC,ui=lastUi,mode=st?st.mode:lastMode,run=TAB_OF[mode]||'ABS',lcd=lastPage===4&&ui;
+ const [lv,rate]=busLevel(c);
+ document.querySelectorAll('#canTabs button').forEach(b=>{const t=b.dataset.t;b.className=(t===run?'run ':'')+(t===canView?'on ':'')+(lcd&&t===ui.tab?'lcd':'');
+  b.innerHTML=t+(t===run?`<i style="background:${['var(--red)','var(--amber)','var(--green)','var(--muted)'][lv]}"></i>`:'');});
+ ['ABS','OBD','BUS','SIM','LOG'].forEach(t=>$('pane-'+t).hidden=t!==canView);
+ $('canBus').className='busst l'+lv;$('canRate').textContent=rate;
+ $('canLcd').hidden=!lcd;if(lcd)$('canLcd').textContent='LCD: '+ui.tab+(ui.item?' › '+ui.item:'')+(ui.focus==='EDIT'?' (editing)':ui.focus==='LIST'?' (list)':'');
+ $('canInfo').textContent=st?`${mode} mode · ${st.rx} frames · TEC ${st.tec} REC ${st.rec}`:'';
+ // Message: a refused command, else the ABS reader (ABS mode) or the newest CAN tools event.
+ const m=canLocal?[canLocal,3]:mode==='ABS'&&c?[c.msg,c.level]:st&&st.log.length?[st.log[0].m,st.log[0].l]:['',0];
+ $('canMsg').className='canmsg l'+m[1];$('canMsg').textContent=m[0];
+ if(canView==='ABS')renderAbs(c,mode);else if(!st)return;else if(canView==='OBD')renderObd();else if(canView==='BUS')renderBus();
+ else if(canView==='SIM')renderSim();else renderLog();}
+function renderAbs(c,mode){if(!c)return;
+ const busy=c.phase==='listen'||c.phase==='find'||c.phase==='busy',found=c.make>0,other=mode&&mode!=='ABS';
+ $('canFind').disabled=!other&&(busy||c.phase==='off');$('canRead').disabled=$('canClear').disabled=other?!c.req:busy||!found;
  const key=c.dtcs?c.dtc_seq+'/'+c.make:'';if(key===canDtcKey)return;canDtcKey=key;
- $('canDtcs').innerHTML=!c.dtcs?'':c.dtcs.length?c.dtcs.map(x=>{const f=FTB[x.ftb];
+ $('canDtcs').innerHTML=!c.dtcs?'<span class="sub">'+(other?'CAN tools in '+esc(mode)+' mode: FIND / READ switch back to ABS.':found?esc(c.make_name)+' found: press READ.':'Press FIND with the ignition ON.')+'</span>'
+  :c.dtcs.length?c.dtcs.map(x=>{const f=FTB[x.ftb];
   return`<div class="dtc"><b>${esc(x.code)}</b><span>${esc(meaning(x.code,c.make))}${f?' — '+f:''}</span>
   <small>${tags(x.status).map(t=>`<span class="tag ${t[1]}">${t[0]}</span>`).join('')}status ${esc(x.status)} · sub ${esc(x.ftb)}</small></div>`;}).join('')
   +(c.truncated?'<small class="canmsg">More codes than fit: repair and clear, then read again.</small>':'')
   :'<span class="canmsg l1">No fault codes stored.</span>';}
-async function poll(){try{const r=await fetch('/api/live',{cache:'no-store'});const d=await r.json();show(d);showCan(d.can,d.can_mode);}
+function renderObd(){const on=st.mode==='SCAN',p=st.pids;
+ $('obdStart').hidden=on;$('obdRead').disabled=$('obdClear').disabled=$('obdVin').disabled=!on||st.phase!=='RUN';
+ $('obdInfo').textContent=!on?'OBD scan not running':st.phase==='RUN'?`ECU ${st.ecus.join(' ')} · ${st.addr}-bit · ${st.kbps} kbps`+(st.vin?' · VIN '+st.vin:''):st.phase==='NOBUS'?'No ECU answers: retrying':'Connecting to the ECU…';
+ $('obdTiles').innerHTML=TILES.map(t=>{const v=p[t[0]];const[a,u]=v?pidVal(t[0],v.h):['--',''];return tile(t[1],a,u);}).join('');
+ const mon=p['01'],mil=mon&&(bytes(mon.h)[0]&128);
+ $('obdCodes').innerHTML=(mil?'<b class="canmsg l3">MIL ON</b>':'')+['stored','pending','permanent'].map(k=>{const d=st.dtc[k];
+  return`<span><span class="sub">${k.toUpperCase()}:</span> ${!d?'<span class="sub">not read</span>':d.codes.length?d.codes.map(x=>`<b class="canmsg l3">${esc(x)}</b>`).join(' '):'<span class="canmsg l1">none</span>'}</span>`;}).join('');
+ $('obdPids').innerHTML=st.poll.map(k=>{const v=p[k],[a,u]=v?pidVal(k,v.h):['--',''];
+  return`<div><span>${k} ${esc((PD[k]||['PID'])[0])}</span><b class="${v?'':'na'}">${esc(a)} ${esc(u)}</b></div>`;}).join('');}
+function renderBus(){const on=st.mode==='SNIFF'||st.mode==='BRIDGE';
+ $('busStart').hidden=on;$('busMode').value=st.mode==='BRIDGE'?'BRIDGE':'SNIFF';$('busFiltOff').disabled=!st.filt;
+ $('busInfo').textContent=!on?'Bus monitor not running':`${st.ids} IDs`+(st.lost?` (table full, ${st.lost} frames lost)`:'')+(st.filt?' · filter '+st.filt:'')
+  +(st.phase==='NOBUS'?' · no bus found, retrying':st.phase!=='RUN'?' · finding the bit rate…':'');
+ if(!sniff||!on){$('busRows').innerHTML='';return;}
+ const f=sniff.f.slice().sort((a,b)=>a.x-b.x||parseInt(a.i,16)-parseInt(b.i,16));
+ $('busRows').innerHTML=f.map(e=>{const b=bytes(e.d).map((v,i)=>{const g=e.g[i];const h=v.toString(16).toUpperCase().padStart(2,'0');
+  return g>=0&&g<1000?`<span class="c">${h}</span>`:h;}).join(' ');
+  return`<tr class="${e.a>3000?'old':''}" data-i="${e.i}" data-x="${e.x}"><td>${e.i}</td><td>${b}</td><td>${e.c}</td><td>${e.p} ms</td></tr>`;}).join('');}
+$('busRows').onclick=e=>{const r=e.target.closest('tr');if(r)canCmd(`FILT,${r.dataset.i},${r.dataset.x==='1'?'1FFFFFFF':'7FF'}`);};
+function renderSim(){const on=st.mode==='SIM';$('simToggle').textContent=on?'STOP SIMULATOR':'START SIMULATOR';$('simToggle').className=on?'danger':'go';
+ SIMS.forEach(s=>{const h=st.sim[s[0]];if(!h)return;const v=s[5](bytes(h)),r=$('sr'+s[0]);
+  if(document.activeElement!==r){r.value=v;$('sv'+s[0]).textContent=v;}});
+ const cur=st.sim_dtcs.join(','),sel=$('simCodes');if(document.activeElement!==sel)sel.value=SIM_SETS.some(s=>s[0]===cur)?cur:'';}
+function renderLog(){
+ $('logHist').innerHTML=st.hist.length?st.hist.map(h=>`<div class="hrow"><b class="${h.k==='C'?'clr':''}">${h.k==='C'?'CLEAR':'READ'} ${h.s==='O'?'OBD':'ABS'}</b>
+  <span>${h.t?esc(h.t.replace(/,/g,' ')):h.k==='C'?'cleared':'no codes'}</span><small>${esc(when(h))} · ${esc(h.who)}</small></div>`).join(''):'<span class="sub">No reads or clears yet.</span>';
+ $('logEv').innerHTML=st.log.map(e=>`<div class="ev l${e.l}"><small>${ago(e.a)} ago</small><span>${esc(e.m)}</span></div>`).join('');}
+async function stPoll(){try{st=await(await fetch('/api/canstate',{cache:'no-store'})).json();
+ if(canView==='BUS'&&(st.mode==='SNIFF'||st.mode==='BRIDGE'))sniff=await(await fetch('/api/sniff',{cache:'no-store'})).json();renderCan();}catch(e){}}
+setInterval(stPoll,1000);stPoll();
+async function poll(){try{const r=await fetch('/api/live',{cache:'no-store'});const d=await r.json();show(d);showCan(d.can,d.can_mode,d.can_ui,d.page);}
  catch(e){show({link:'stale'});}setTimeout(poll,250);}
 setTimeout(()=>{$('splash').classList.add('gone');setTimeout(()=>$('splash').hidden=true,450);},2500);
 poll();

@@ -153,6 +153,13 @@ frame: flash the Nano and the ESP32 together. Without the encoder, type `UI,L`, 
 `UI,OK`, `UI,BACK` on the ESP32's USB serial monitor. The web page and serial commands keep working
 alongside; the screen follows the running mode.
 
+**Web dashboard CAN card.** The dashboard (http://192.168.4.1/) has the same CAN page as the LCD:
+bus lamp and bit rate, tabs ABS / OBD / BUS / SIM / LOG with their buttons (FIND / READ / CLEAR,
+OBD tiles + all PIDs + codes + VIN, the sorted ID table with changed bytes (click an ID to filter
+it), simulator sliders and code presets, history and events). While the LCD is on page 4 the card
+follows the tab chosen with the encoder (an amber LCD badge marks it); clicking a tab looks at it
+until the encoder moves to another tab. The full CAN tools (TX slots, filters, POLL) stay on /can.
+
 Differences from the Universal CAN module: the 2.8" CAN page (on the Nano's page encoder) instead of
 the 4" touch screen, bit rates below 25 kbps are not offered, and the CAN tools are not
 tested on a vehicle yet.
