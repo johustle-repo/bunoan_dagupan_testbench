@@ -121,15 +121,38 @@ USB serial commands (115200, newline): `MODE,ABS|SCAN|SNIFF|BRIDGE|SIM`, `BAUD,A
 `TXP,<slot>,<id>,<hex>,<ms>` / `TXP,<slot>,OFF`, `FILT,<id>,<mask>` / `FILT,OFF`, `CLRT`,
 `SIMV,<pid>,<hex>`, `SIMDTC,P0113,...`, `HISTCLR`. IDs: 1–3 hex digits = 11-bit, 4–8 = 29-bit.
 
-**LCD page 4 (CAN).** The Nano's page / Declog encoder now has four pages (press, turn to 4, double
-tap); page 4 runs none of the Nano's signals and the 2.8" screen shows the CAN side: the mode, a bus
-lamp with the bit rate (green running, amber searching, red off / bus-off / no bus, grey idle), the
-last message, and a list for the mode: the ABS codes (ABS), RPM / speed / coolant / battery and the
-engine codes (Scan), the five most recently seen IDs with their data (Sniff / Bridge), or the
-simulated values (Simulator). The page only shows; the commands are on the web page and USB serial.
-Without a Nano, swipes reach page 4 too. Flash the Nano and the ESP32 together (the ESP32 must
-accept page 4 from the Nano).
+**LCD page 4 (CAN), with the encoder (CanScreen.h).** The Nano's page / Declog encoder has four
+pages (press, turn to 4, double tap). Page 4 runs none of the Nano's signals; the encoder drives the
+CAN screen instead:
 
-Differences from the Universal CAN module: a 2.8" read-only CAN page instead of the 4" touch
-screen and rotary encoder, bit rates below 25 kbps are not offered, and the CAN tools are not
+| On page 4 | Turn | Press | Hold (600 ms) | Double tap |
+|---|---|---|---|---|
+| Tabs | pick ABS / OBD / BUS / SIM / LOG | open the tab | (nothing) | pick another page |
+| Menu | move | run the item | back to the tabs | pick another page |
+| Value (MAKE, RATE, ...) | change | set | back | |
+| List (items with >) | scroll | BUS IDS: filter that ID | back | |
+
+Opening ABS, OBD or BUS switches the CAN mode (ABS reader, OBD scan, SNIFF). CLEAR items and
+starting the simulator ask first: press again within 4 s. The screen:
+
+- tabs: the running mode's tab is lit, with a dot for the bus (green running, amber searching,
+  red off / bus-off / no bus, grey idle);
+- status line: bus lamp, bit rate and the last message (or the result of your last action);
+- menu on the left, data on the right:
+  - **ABS**: FIND, READ, CLEAR, MAKE (which make FIND looks for), RATE, CODES; data: the codes with
+    Active / stored / pending / lamp, and the module found.
+  - **OBD**: READ, CLEAR, VIN, PIDS, RATE, ID (11 / 29-bit); data: RPM, speed, coolant, battery, load,
+    throttle tiles, the stored codes and MIL, ECU / VIN; on PIDS all 16 polled PIDs with values.
+  - **BUS**: MODE (SNIFF / BRIDGE), RATE, IDS, FILTER, RESET; data: every ID sorted, its bytes
+    (changed bytes amber), frames and period of the selected ID.
+  - **SIM**: SIM on / off, RPM, SPEED, TEMP, THROT (change live while turning), CODES presets, RATE.
+  - **LOG**: HISTORY (last 10 reads / clears, kept after power off), EVENTS (CAN messages), CLEAR.
+
+The Nano sends the encoder as three counters (A1 fields 33-35), so the ESP32 needs the 35-field
+frame: flash the Nano and the ESP32 together. Without the encoder, type `UI,L`, `UI,R` (or `UI,R3`),
+`UI,OK`, `UI,BACK` on the ESP32's USB serial monitor. The web page and serial commands keep working
+alongside; the screen follows the running mode.
+
+Differences from the Universal CAN module: the 2.8" CAN page (on the Nano's page encoder) instead of
+the 4" touch screen, bit rates below 25 kbps are not offered, and the CAN tools are not
 tested on a vehicle yet.

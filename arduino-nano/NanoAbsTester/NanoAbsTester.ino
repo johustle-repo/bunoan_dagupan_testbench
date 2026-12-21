@@ -134,7 +134,7 @@ constexpr unsigned long MAINS_CYCLE_US = 16667;  // One 60 Hz mains cycle.
 const uint8_t inputPins[2] = {A3, A4};          // REF1 A3, battery A4.
 
 SoftwareSerial esp(6, 5);  // TX D5 -> ESP32 GPIO16. RX D6 is never listened on (stopListening), so D6 is the speed sensor input.
-char linkBuffer[144];  // Longest 32-field frame (all fields at their maximum) is about 133 bytes.
+char linkBuffer[160];  // Longest 35-field frame (all fields at their maximum) is about 145 bytes.
 
 // D7: Speed 1 and RPM, D8: Speed 2, D2: Declog, D6: page 2 speed sensor.
 // Rising edges, sampled at 20 kHz: Timer2 runs free at 500 kHz, so each sample
@@ -208,7 +208,8 @@ float smoothed(uint8_t i, float v) {
 // encoder; the ESP32 screen follows it), the encoder nav state (0 free, 1 selecting, 2 locked,
 // 3 Declog adjust) and the selected page (1-4 while selecting, else 0), the Declog set value
 // (0-100 Hz, turned on page 3) and the Declog output state (0 D3 off, 1 long press held =
-// release to output, 2 D3 running) (32 fields, the ESP32's MAX_FIELDS frame), then
+// release to output, 2 D3 running), and the page 4 CAN menu counters (encoder clicks,
+// OK presses, BACK presses, each 0-255 wrapping) (35 fields, the ESP32's MAX_FIELDS frame), then
 // an XOR checksum of everything before '*'. The ESP32 shows
 // these values as they are.
 // Wheel Hz -> km/h, Hz / 6 with a low-speed band matching the knob output
@@ -232,7 +233,7 @@ void readVolts() {
 
 void sendFrame() {
   const unsigned int* mv = voltsMv;
-  const int count = snprintf(linkBuffer, sizeof(linkBuffer), "A1,1,%u,%lu,%u,%u,0,0,%u,%lu,%u,%u,%u,%u,%lu,%lu,%lu,%lu,0,0,%u,%lu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u",
+  const int count = snprintf(linkBuffer, sizeof(linkBuffer), "A1,1,%u,%lu,%u,%u,0,0,%u,%lu,%u,%u,%u,%u,%lu,%lu,%lu,%lu,0,0,%u,%lu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u",
     unsigned(speedEnc::braking),
     (unsigned long)(frequencyHz1 * 100 + 0.5), unsigned(speed1 * 100 + 0.5), mv[0], mv[1],
     (unsigned long)(frequencyHz2 * 100 + 0.5), unsigned(speed2 * 100 + 0.5),
@@ -245,7 +246,8 @@ void sendFrame() {
     unsigned(speedEnc::frontHz()),   // Knob setting in Hz (also while the outputs are cut).
     unsigned(pageSel::page),         // Page 1-4 (the ESP32 screen follows it; 4 = CAN).
     unsigned(pageSel::nav), unsigned(pageSel::sel),  // Encoder nav (0 free, 1 select, 2 locked, 3 Declog adjust), selected page.
-    unsigned(declogEnc::hz), unsigned(declogEnc::outState()));  // Declog set Hz, output state (0 off, 1 release to output, 2 running).
+    unsigned(declogEnc::hz), unsigned(declogEnc::outState()),  // Declog set Hz, output state (0 off, 1 release to output, 2 running).
+    unsigned(declogEnc::canTurns), unsigned(declogEnc::canOk), unsigned(declogEnc::canBack));  // Page 4 CAN menu counters.
   if (count < 0 || count > int(sizeof(linkBuffer) - 5)) return;
   uint8_t checksum = 0;
   for (int i = 0; i < count; i++) checksum ^= uint8_t(linkBuffer[i]);

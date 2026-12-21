@@ -8,6 +8,7 @@
 #include "CanAbs.h"  // CAN ABS fault codes: SN65HVD230 on GPIO21 (TX) / GPIO22 (RX).
 #include "CanTools.h"      // CAN tools on the same bus: OBD scan, sniff, bridge, ECU simulator, history.
 #include "CanToolsPage.h"  // Their web page, http://192.168.4.1/can
+#include "CanScreen.h"      // LCD page 4: the CAN screen, driven by the Nano page encoder.
 
 // ABS tester: ESP32 + 2.8" ILI9341 (Adafruit libraries), fed by the Arduino
 // Nano running arduino-nano/NanoAbsTester (or the Mega 2560 Pro running
@@ -34,7 +35,7 @@ constexpr uint8_t LINK_RX = 16, LINK_TX = 17;  // RX2, TX2 (TX unused).
 // swipes change it only without a Nano page (Mega, older Nano firmware, no link).
 HardwareSerial& nano = Serial2;
 WebServer server(80);
-char frame[160], lastBadFrame[160] = "";
+char frame[192], lastBadFrame[192] = "";
 size_t frameLength = 0;
 bool discardFrame = false;
 bool havePacket = false;
@@ -91,14 +92,15 @@ bool parseFrame(char* text) {
   // 27 (+ the knob setting in whole Hz, 0-1500, sent even while D9 / D10 are cut)
   // 28 (+ the page 1-4 (4 = CAN) from the Nano's page / Declog encoder; the screen follows it)
   // 30 (+ the encoder nav state 0 free / 1 selecting / 2 locked / 3 Declog adjust, and the selected page)
-  // or 32 (+ the Declog set value 0-100 Hz and the Declog output state 0 off / 1 release to output / 2 running).
+  // 32 (+ the Declog set value 0-100 Hz and the Declog output state 0 off / 1 release to output / 2 running)
+  // or 35 (+ the page 4 CAN menu counters 0-255: encoder clicks, OK presses, BACK presses; CanScreen.h).
   constexpr uint8_t MIN_FIELDS = 8, FRONT_FIELDS = 10, LAMP_FIELDS = 13, DECLOG_FIELDS = 14, GEN_FIELDS = 17,
                     NANO_ENC_FIELDS = 18, POT_FIELDS = 19, ENC_FIELDS = 20, SENSOR_FIELDS = 21, ABS_PIN_FIELDS = 22, D6_FIELDS = 23,
-                    RESET_FIELDS = 24, ECU_FIELDS = 26, KNOB_FIELDS = 27, PAGE_FIELDS = 28, NAV_FIELDS = 30, MAX_FIELDS = 32;
+                    RESET_FIELDS = 24, ECU_FIELDS = 26, KNOB_FIELDS = 27, PAGE_FIELDS = 28, NAV_FIELDS = 30, DECLOG_SET_FIELDS = 32, MAX_FIELDS = 35;
   // REF1 and battery: up to 30 V (0-30 V dividers, as on the ECU testbench).
   constexpr unsigned long maximum[MAX_FIELDS] = {1, 1, 100000000UL, 25000, 31000, 5500, 10500, 31000, 100000000UL, 25000,
                                                  15000, 1, 1, 100000000UL, 250000, 250000, 25000, 1023, 3, 2, 1000000UL, 1, 2, 255, 4, 255, 1500, 4, 3, 4,
-                                                 100, 2};
+                                                 100, 2, 255, 255, 255};
   unsigned long values[MAX_FIELDS];
   uint8_t parsed = 0;
   char* p = text + 3;
@@ -110,7 +112,7 @@ bool parseFrame(char* text) {
     if (!*end && (parsed == MIN_FIELDS || parsed == FRONT_FIELDS || parsed == LAMP_FIELDS ||
                     parsed == DECLOG_FIELDS || parsed == GEN_FIELDS || parsed == NANO_ENC_FIELDS ||
                     parsed == POT_FIELDS || parsed == ENC_FIELDS || parsed == SENSOR_FIELDS ||
-                    parsed == ABS_PIN_FIELDS || parsed == D6_FIELDS || parsed == RESET_FIELDS || parsed == ECU_FIELDS || parsed == KNOB_FIELDS || parsed == PAGE_FIELDS || parsed == NAV_FIELDS || parsed == MAX_FIELDS)) break;
+                    parsed == ABS_PIN_FIELDS || parsed == D6_FIELDS || parsed == RESET_FIELDS || parsed == ECU_FIELDS || parsed == KNOB_FIELDS || parsed == PAGE_FIELDS || parsed == NAV_FIELDS || parsed == DECLOG_SET_FIELDS || parsed == MAX_FIELDS)) break;
     if (*end != ',' || parsed == MAX_FIELDS) return false;
     p = end + 1;
   }
@@ -143,9 +145,11 @@ bool parseFrame(char* text) {
   latest.nanoPage = parsed >= PAGE_FIELDS ? uint8_t(values[27]) : 0;  // 0: no Nano page (swipes work).
   latest.nanoNav = parsed >= NAV_FIELDS ? uint8_t(values[28]) : 0;    // 1 selecting, 2 locked, 3 Declog adjust.
   latest.nanoSel = parsed >= NAV_FIELDS ? uint8_t(values[29]) : 0;    // Selected page while selecting.
-  latest.declogField = parsed >= MAX_FIELDS;  // Declog set value and output state (page 3 indicator).
+  latest.declogField = parsed >= DECLOG_SET_FIELDS;  // Declog set value and output state (page 3 indicator).
   latest.declogSetHz = latest.declogField ? uint8_t(values[30]) : 0;
   latest.declogOut = latest.declogField ? uint8_t(values[31]) : 0;
+  latest.canKeys = parsed >= MAX_FIELDS;  // Page 4 CAN menu counters (CanScreen.h).
+  if (latest.canKeys) for (uint8_t i = 0; i < 3; ++i) latest.canKey[i] = uint8_t(values[32 + i]);
   latest.gens = parsed >= GEN_FIELDS;
   for (uint8_t i = 0; i < 3; ++i) latest.genHz[i] = latest.gens ? values[14 + i] / 100.0f : 0;
   latest.pagePot = parsed >= POT_FIELDS && values[18] >= 1;  // The encoder Mega sends page 0: no pot.
@@ -310,116 +314,6 @@ bool followNanoPage(bool fresh) {
 // Returns nullptr when started, otherwise the reason it was not.
 const char* canCommand(const String& q) { return canTools::command(q); }
 
-// LCD page 4 (CAN): what the CAN side is doing, for absDisplay (CanView in
-// AbsDisplay.h). Read-only: the commands are on the web page and USB serial.
-const CanView& canView() {
-  using namespace canTools;
-  static CanView v;
-  memset(&v, 0, sizeof(v));
-  strlcpy(v.mode, MODE_NAME[mode], sizeof(v.mode));
-  const bool absMode = mode == M_ABS;
-  // Bus lamp: red off / bus-off / nothing found, amber searching, green running, grey idle (ABS listen-only).
-  twai_status_info_t st{};
-  const bool haveSt = canAbs::installed && twai_get_status_info(&st) == ESP_OK;
-  const bool searching = absMode ? canAbs::busy() : abActive || phase == P_LISTEN || phase == P_PROBE || phase == P_SUPPORT;
-  if (!canAbs::canReady) { v.busLevel = 0; strlcpy(v.bus, "CAN OFF", sizeof(v.bus)); }
-  else if (haveSt && st.state == TWAI_STATE_BUS_OFF) { v.busLevel = 0; strlcpy(v.bus, "BUS-OFF", sizeof(v.bus)); }
-  else if (!absMode && phase == P_NOBUS) { v.busLevel = 0; strlcpy(v.bus, "NO BUS", sizeof(v.bus)); }
-  else if (searching) { v.busLevel = 1; strlcpy(v.bus, "searching", sizeof(v.bus)); }
-  else {
-    v.busLevel = (absMode ? canAbs::make > 0 : phase == P_RUN) ? 2 : 3;
-    snprintf(v.bus, sizeof(v.bus), "%u kbps", kbps());
-  }
-  if (absMode) { strlcpy(v.msg, canAbs::message, sizeof(v.msg)); v.msgLevel = canAbs::msgLevel; }
-  else if (logCount) { strlcpy(v.msg, logs[0].text, sizeof(v.msg)); v.msgLevel = logs[0].level; }
-  snprintf(v.foot, sizeof(v.foot), "%lu frames  |  TEC %u  REC %u  |  192.168.4.1/can", (unsigned long)canAbs::rxTotal,
-           haveSt ? unsigned(st.tx_error_counter) : 0u, haveSt ? unsigned(st.rx_error_counter) : 0u);
-  auto row = [&](const char* a, uint8_t lvl, const char* fmt, ...) {
-    if (v.rows >= CanView::ROWS) return;
-    strlcpy(v.a[v.rows], a, sizeof(v.a[0]));
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(v.b[v.rows], sizeof(v.b[0]), fmt, ap);
-    va_end(ap);
-    v.lvl[v.rows++] = lvl;
-  };
-  auto spaced = [](String s) { s.replace(",", " "); return s; };
-
-  if (absMode) {
-    strlcpy(v.title, "ABS FAULT CODES", sizeof(v.title));
-    if (canAbs::make) strlcpy(v.info, canAbs::MAKE_NAME[canAbs::make], sizeof(v.info));
-    else strlcpy(v.info, "no module yet", sizeof(v.info));
-    if (!canAbs::dtcValid) strlcpy(v.empty, "FIND / READ on the web dashboard", sizeof(v.empty));
-    else if (!canAbs::dtcCount) { strlcpy(v.empty, "No fault codes", sizeof(v.empty)); v.emptyLevel = 1; }
-    const uint8_t n = canAbs::dtcValid ? canAbs::dtcCount : 0;
-    for (uint8_t i = 0; i < n; i++) {
-      if (n > CanView::ROWS && i == CanView::ROWS - 1) { char more[8]; snprintf(more, sizeof(more), "+%u", n - i); row(more, 0, "more on the web page"); break; }
-      const uint8_t s = canAbs::dtcs[i].status;
-      row(canAbs::dtcs[i].code, s & 1 ? 3 : 2, "%s%s%s%s", s & 1 ? "Active now" : "Not active now", s & 8 ? ", stored" : "",
-          s & 4 ? ", pending" : "", s & 0x80 ? ", lamp on" : "");
-    }
-  } else if (mode == M_SCAN) {
-    strlcpy(v.title, "OBD-II ENGINE", sizeof(v.title));
-    if (phase == P_RUN) {
-      String e;
-      for (uint8_t i = 0; i < ecuN; i++) { e += i ? "," : ""; e += hex2(ecus[i]); }
-      snprintf(v.info, sizeof(v.info), "ECU %s  %u-bit", e.length() ? e.c_str() : "-", curAddr);
-      v.infoLevel = 1;
-    } else strlcpy(v.info, phase == P_NOBUS ? "no ECU answered" : "connecting...", sizeof(v.info));
-    auto pid = [&](uint8_t p, uint8_t n) -> const PidVal* { return pids[p].ms && pids[p].n >= n ? &pids[p] : nullptr; };
-    const PidVal* p;
-    if ((p = pid(0x0C, 2))) row("RPM", 0, "%u rpm", (p->b[0] * 256 + p->b[1]) / 4); else row("RPM", 0, "--");
-    if ((p = pid(0x0D, 1))) row("SPEED", 0, "%u km/h", p->b[0]); else row("SPEED", 0, "--");
-    if ((p = pid(0x05, 1))) row("COOLANT", 0, "%d C", p->b[0] - 40); else row("COOLANT", 0, "--");
-    if ((p = pid(0x42, 2))) row("BATTERY", 0, "%.1f V", (p->b[0] * 256 + p->b[1]) / 1000.0f); else row("BATTERY", 0, "--");
-    const bool mil = (p = pid(0x01, 1)) && (p->b[0] & 0x80);
-    if (!dtc[0].valid) row(mil ? "MIL ON" : "CODES", mil ? 3 : 0, "not read (Read DTCs on the web page)");
-    else if (!dtc[0].codes.length()) row(mil ? "MIL ON" : "CODES", mil ? 3 : 1, "none stored");
-    else row(mil ? "MIL ON" : "CODES", 3, "%s", spaced(dtc[0].codes).c_str());
-  } else if (mode == M_SNIFF || mode == M_BRIDGE) {
-    strlcpy(v.title, mode == M_SNIFF ? "BUS MONITOR" : "BRIDGE", sizeof(v.title));
-    snprintf(v.info, sizeof(v.info), tableLost ? "%u IDs (table full)" : "%u IDs", tableUsed);
-    strlcpy(v.empty, phase == P_RUN ? "No frames yet" : phase == P_NOBUS ? "No bus found, retrying" : "Searching the bit rate...",
-            sizeof(v.empty));
-    v.emptyLevel = phase == P_NOBUS ? 3 : 0;
-    // The most recently seen IDs first.
-    bool used[TABLE_SIZE] = {};
-    const uint32_t now = millis();
-    for (uint8_t r = 0; r < CanView::ROWS && r < tableUsed; r++) {
-      int best = -1;
-      for (uint8_t i = 0; i < tableUsed; i++)
-        if (!used[i] && (best < 0 || int32_t(table[i].lastMs - table[best].lastMs) > 0)) best = i;
-      used[best] = true;
-      const Entry& e = table[best];
-      char id[9], data[28] = "";
-      hexId(id, e.id, e.ext);
-      for (uint8_t b = 0, k = 0; b < e.len; b++) k += snprintf(data + k, sizeof(data) - k, b ? " %02X" : "%02X", e.d[b]);
-      row(id, now - e.lastMs > 3000 ? 0 : 1, "%s  %lu ms", data, (unsigned long)e.period);
-    }
-  } else {  // SIM
-    strlcpy(v.title, "ECU SIMULATOR", sizeof(v.title));
-    strlcpy(v.info, "bench only", sizeof(v.info));
-    v.infoLevel = 2;
-    auto simv = [&](uint8_t pid) -> const SimPid* {
-      for (uint8_t i = 0; i < SIM_COUNT; i++) if (sim[i].pid == pid) return &sim[i];
-      return nullptr;
-    };
-    const SimPid* s;
-    if ((s = simv(0x0C))) row("RPM", 0, "%u rpm", (s->a * 256 + s->b) / 4);
-    if ((s = simv(0x0D))) row("SPEED", 0, "%u km/h", s->a);
-    if ((s = simv(0x05))) row("COOLANT", 0, "%d C", s->a - 40);
-    String codes;
-    for (uint8_t i = 0; i < simDtcN; i++) {
-      char c[7];
-      snprintf(c, sizeof(c), "%s%c%u%03X", i ? " " : "", "PCBU"[simDtc[i] >> 14], (simDtc[i] >> 12) & 3, simDtc[i] & 0xFFF);
-      codes += c;
-    }
-    row(simDtcN ? "MIL ON" : "CODES", simDtcN ? 3 : 1, "%s", simDtcN ? codes.c_str() : "none");
-    row("VIN", 0, "%s", SIM_VIN);
-  }
-  return v;
-}
-
 void readUsbCommands() {
   static char line[160];
   static uint8_t len = 0;
@@ -430,6 +324,7 @@ void readUsbCommands() {
     line[len] = '\0';
     len = 0;
     if (!line[0]) continue;
+    if (canScreen::serialKey(line)) continue;  // UI,L / UI,R / UI,OK / UI,BACK: page 4 menu.
     const char* err = canCommand(line);
     Serial.print(F("# CAN command ")); Serial.print(line);
     Serial.println(err ? String(F(": ")) + err : String(F(": OK")));
@@ -443,6 +338,7 @@ void setup() {
   ecuReset::begin();
   canAbs::begin();
   canTools::begin();
+  canScreen::begin();
   nano.setRxBufferSize(512);
   nano.begin(115200, SERIAL_8N1, LINK_RX, LINK_TX);
   WiFi.mode(WIFI_AP);
@@ -600,8 +496,8 @@ void loop() {
       Serial.print(F(") -> page ")); Serial.println(page);
     }
   }
-  absDisplay::update(d, page, nav == Nav::SELECTING ? selPage : 0, nav == Nav::LOCKED, declogAdjust,
-                     page == 4 ? &canView() : nullptr);  // Page 4: CAN.
+  canScreen::keys(latest, fresh, page == 4 && nav != Nav::SELECTING);  // Nano encoder on page 4.
+  absDisplay::update(d, page, nav == Nav::SELECTING ? selPage : 0, nav == Nav::LOCKED, declogAdjust);
   readUsbCommands();
   canTools::update();  // Runs canAbs::update() too (CanAbs.h).
   server.handleClient();

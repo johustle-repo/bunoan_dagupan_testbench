@@ -24,8 +24,12 @@
 //                   click when spun quickly. Only the set value changes; D3
 //                   only runs while a long press is held.
 //   Single press in ADJUST -> LOCKED page 3 (the set value stays).
+//   Page 4 (CAN) drives the ESP32's CAN menu instead (not while selecting):
+//                   turn = move, single press = OK, long press = BACK,
+//                   double tap = SELECT a page (the single press elsewhere).
+//                   Counters sent in the A1 frame (33rd-35th fields).
 // Leaving page 3 (double tap lock on page 1 / 2 / 4) sets both the set value and
-// D3 to 0. Turning does nothing outside SELECT / page 3. A single press acts 300 ms
+// D3 to 0. Turning does nothing outside SELECT / page 3 / 4. A single press acts 300 ms
 // after its release, once no second press came (so a double tap is never
 // also a single press).
 // A / B are decoded in the 20 kHz Timer2 sampler with the same transition
@@ -61,6 +65,18 @@ bool armed = false;           // Long press held on page 3: D3 runs at the set v
 // (1, "release to output", is no longer sent).
 inline uint8_t outState() { return outHz ? 2 : 0; }
 pageSel::Nav beforeSelect = pageSel::FREE;  // Nav state a cancelled select goes back to.
+// Page 4 (CAN menu on the ESP32): clicks, OK presses and BACK presses, each
+// 0-255 wrapping. The ESP32 acts on the change, so a lost frame loses nothing.
+uint8_t canTurns = 0, canOk = 0, canBack = 0;
+inline bool canMenu() { return pageSel::page == 4 && pageSel::nav != pageSel::SELECTING; }
+
+void startSelect() {
+  using namespace pageSel;
+  beforeSelect = nav;
+  nav = SELECTING;
+  sel = page;
+  Serial.print(F("# DECLOG ENC -> SELECT, turn to pick a page (now ")); Serial.print(sel); Serial.println(')');
+}
 
 // Called from the Timer2 sampler ISR (20 kHz).
 inline void sample() {
@@ -95,17 +111,16 @@ bool onSingle() {
   } else if (nav == ADJUST) {
     nav = LOCKED;
     Serial.println(F("# DECLOG ENC single press -> Declog adjust off (page 3 locked)"));
-  } else {
-    beforeSelect = nav;
-    nav = SELECTING;
-    sel = page;
-    Serial.print(F("# DECLOG ENC single press -> SELECT, turn to pick a page (now ")); Serial.print(sel); Serial.println(')');
-  }
+  } else if (canMenu()) {
+    canOk++;
+    Serial.println(F("# DECLOG ENC single press -> CAN menu OK"));
+  } else startSelect();
   return false;
 }
 
 bool onDouble() {
   using namespace pageSel;
+  if (canMenu()) { startSelect(); return false; }  // Page 4: double tap selects a page.
   if (nav != SELECTING) {
     Serial.println(F("# DECLOG ENC double tap ignored (press once to select first)"));
     return false;
@@ -121,6 +136,11 @@ bool onDouble() {
 
 bool onLong() {
   using namespace pageSel;
+  if (canMenu()) {
+    canBack++;
+    Serial.println(F("# DECLOG ENC long press -> CAN menu BACK"));
+    return false;
+  }
   if (page == 3 && nav != SELECTING) {  // On page 3: D3 outputs the set value while held.
     armed = true;
     outHz = hz;
@@ -159,6 +179,9 @@ bool update(unsigned long now) {
       if (armed) outHz = hz;  // Turned while held: D3 follows.
       Serial.print(F("# DECLOG ENC turn -> Declog set ")); Serial.print(hz);
       Serial.print(F(" Hz (D3 ")); Serial.print(outHz); Serial.println(F(" Hz, hold long press to output)"));
+    } else if (page == 4) {  // CAN menu on the ESP32.
+      canTurns += clicks;
+      Serial.print(F("# DECLOG ENC turn -> CAN menu ")); Serial.println(clicks);
     }  // Otherwise turning does nothing.
     lastClickMs = now;
   }
