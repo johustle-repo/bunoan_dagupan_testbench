@@ -78,11 +78,15 @@
 // Set to true to require BOTH (brake pressed AND abrupt decel) instead.
 const bool     BRAKE_REQUIRES_DECEL   = false;
 
-// "Sudden drop" = front speed falls by at least DECEL_DROP_KPH below the
-// highest speed of the last DECEL_WINDOW_MS. 5 km/h in 300 ms ~= 16.7 km/h/s
-// ~= 4.6 m/s^2. Checked every 100 ms, so it reacts within ~0.1 s.
-const float    DECEL_DROP_KPH    = 5.0;
+// "Sudden drop" = front speed falls by at least DECEL_DROP_PCT below the
+// highest speed of the last DECEL_WINDOW_MS (e.g. 15 % = 40 -> 34 km/h, or
+// 100 -> 85 km/h, within 300 ms). Checked every 100 ms.
+// The drop is then confirmed: the speed must stay at least DECEL_DROP_PCT
+// below that peak for DECEL_CONFIRM_MS before it counts as a trigger (a
+// short glitch that recovers is ignored). D6 then still waits D6_DELAY_MS.
+const float    DECEL_DROP_PCT    = 15.0;   // % below the peak
 const uint16_t DECEL_WINDOW_MS   = 300;    // multiple of SAMPLE_MS (100 ms)
+const uint16_t DECEL_CONFIRM_MS  = 500;    // drop must hold this long
 
 // D6 / D7 only start when the speed is >= this, in whole km/h as shown on the
 // displays (Hz / 6, rounded; the measured 60 Hz is often 59.99 Hz).
@@ -397,6 +401,9 @@ float    frontHist[DECEL_SAMPLES] = {0};
 uint8_t  histIdx = 0;
 bool     abruptDecel = false;      // sudden drop from >= EVENT_MIN_KPH
 float    decelPeakKph = 0;         // speed before the drop, for serial
+bool     decelPending = false;     // drop seen, waiting DECEL_CONFIRM_MS
+float    decelRefHz = 0;           // peak the pending drop is measured from
+uint32_t decelSinceMs = 0;         // when the pending drop was first seen
 
 bool     brakePressed = false, brakeRaw = false;
 uint32_t brakeChangeMs = 0;
@@ -485,10 +492,20 @@ void sampleFrequencies() {
   histIdx = (histIdx + 1) % DECEL_SAMPLES;
   float peakHz = 0;
   for (uint8_t i = 0; i < DECEL_SAMPLES; i++) peakHz = max(peakHz, frontHist[i]);
-  float peakKph = peakHz / 6.0f;
-  float dropKph = peakKph - front.hz / 6.0f;
-  abruptDecel = (int16_t)(peakKph + 0.5f) >= EVENT_MIN_KPH && dropKph >= DECEL_DROP_KPH;
-  if (abruptDecel) decelPeakKph = peakKph;
+  const float keep = 1.0f - DECEL_DROP_PCT / 100.0f;   // 0.85 for 15 %
+  uint32_t now = millis();
+
+  if (!decelPending) {
+    // New drop: >= DECEL_DROP_PCT below the window peak, from >= EVENT_MIN_KPH.
+    bool drop = (int16_t)(peakHz / 6.0f + 0.5f) >= EVENT_MIN_KPH && front.hz <= peakHz * keep;
+    if (drop) { decelPending = true; decelRefHz = peakHz; decelSinceMs = now; }
+  } else if (front.hz > decelRefHz * keep) {
+    decelPending = false;                 // recovered before the confirm time: ignore
+  }
+
+  // Confirmed once the drop has held DECEL_CONFIRM_MS (stays true while held).
+  abruptDecel = decelPending && now - decelSinceMs >= DECEL_CONFIRM_MS;
+  if (abruptDecel) decelPeakKph = decelRefHz / 6.0f;
 }
 
 // D6 / D7 event. Triggers on the *start* of a condition so holding the brake

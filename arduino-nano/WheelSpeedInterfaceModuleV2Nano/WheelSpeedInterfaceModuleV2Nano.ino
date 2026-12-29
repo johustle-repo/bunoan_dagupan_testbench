@@ -2,8 +2,8 @@
 //
 // Reduced port of the Mega WSIM v2, which is kept unchanged as the reference:
 //   arduino-mega/WheelSpeedInterfaceModuleV2
-// Not in this version: TCS out, RPM out, WSS front/rear out, rotary encoder,
-// test generator, 4-digit display and speed relay.
+// Not in this version: TCS out, RPM out, rotary encoder, test generator,
+// 4-digit display and speed relay.
 //
 // ARMING TABLE (drawing). 0 = closed to GND / OK, 1 = open / not OK.
 //   Each ARM has a push button and a DIP switch, and is 0 when BOTH are OK:
@@ -17,7 +17,7 @@
 //    1    0   | 0                                | blinking
 //    1    1   | 0                                | blinking
 //
-// Until both conditions are met, D6, D7, D11 and D12 stay off
+// Until both conditions are met, D6, D7, D10, D11, D12 and D13 stay off
 // and the brake switch does nothing. (D7 still gives its power-on pulse.)
 //
 // POWER-ON SELF-DIAGNOSE, 2 s: 0.5 s delay, one 1 s pulse on D7, 0.5 s idle.
@@ -25,6 +25,9 @@
 // ---------------------------------------------------------------- PINOUT ----
 //   D2  IN   WSS front               INT0 (PD2)
 //   D3  IN   WSS rear                INT1 (PD3), measured for serial only
+//   D10 OUT  WSS_F_OUT               1:1 copy of D2 while armed, else LOW (PB2)
+//   D13 OUT  WSS_R_OUT               1:1 copy of D3 while armed, else LOW (PB5,
+//                                    onboard L LED flickers with it)
 //   D4  OUT  Error LED               blinking = not armed, steady = armed
 //   D5  IN   Brake switch            INPUT_PULLUP, to GND = pressed
 //   D6  OUT  EVT_HOLD                5 s on a brake event; 1 s when LOCK latches
@@ -39,7 +42,7 @@
 //   A1  IN   ARM2 button             INPUT_PULLUP, to GND (Mega D25)
 //   D8  IN   ARM1 DIP switch         INPUT_PULLUP, ON = closed to GND = OK (new)
 //   D9  IN   ARM2 DIP switch         INPUT_PULLUP, ON = closed to GND = OK (new)
-//   Free: D10, D13, A6, A7
+//   Free: A6, A7 (analog inputs only)
 // ----------------------------------------------------------------------------
 
 #include <Wire.h>
@@ -74,10 +77,13 @@ const uint32_t LOCK_D6_PULSE_MS  = 1000;   // D6 on for 1 s when LOCK latches
 // --- Brake event (D6 / D7) -------------------------------------------------
 // true = needs brake pressed AND sudden drop; false = either one.
 const bool     BRAKE_REQUIRES_DECEL = false;
-// Sudden drop = front speed at least DECEL_DROP_KPH below the highest speed of
-// the last DECEL_WINDOW_MS.
-const float    DECEL_DROP_KPH    = 5.0;
+// Sudden drop = front speed at least DECEL_DROP_PCT below the highest speed of
+// the last DECEL_WINDOW_MS (e.g. 40 -> 34 km/h). It must then stay that far
+// below the peak for DECEL_CONFIRM_MS before it triggers (a glitch that
+// recovers sooner is ignored). D6 then still waits D6_DELAY_MS.
+const float    DECEL_DROP_PCT    = 15.0;   // % below the peak
 const uint16_t DECEL_WINDOW_MS   = 300;    // multiple of SAMPLE_MS
+const uint16_t DECEL_CONFIRM_MS  = 500;    // drop must hold this long
 const int16_t  EVENT_MIN_KPH     = 10;     // no event below this speed
 const uint32_t D6_DELAY_MS       = 500;    // D6 turns on this long after the trigger
 // 0.5 wait + 1 burst + 0.5 gap + 1 burst + 0.5 gap + 1 burst + 0.5 idle = 5 s
@@ -99,9 +105,12 @@ const uint16_t OLED_UPDATE_MS    = 200;
 #define DEBUG_SERIAL 1                     // 0 to disable serial output
 
 // ============================== PINS ========================================
-// The ISRs use the port registers directly: D2 PD2, D3 PD3, D11 PB3.
+// The ISRs use the port registers directly: D2 PD2, D3 PD3, D10 PB2,
+// D11 PB3, D13 PB5.
 const uint8_t PIN_FRONT_IN  = 2;
 const uint8_t PIN_REAR_IN   = 3;
+const uint8_t PIN_FRONT_OUT = 10;          // WSS_F_OUT, 1:1 of D2 (Mega D8)
+const uint8_t PIN_REAR_OUT  = 13;          // WSS_R_OUT, 1:1 of D3 (Mega D9), onboard L LED
 const uint8_t PIN_ERR_LED   = 4;
 const uint8_t PIN_BRAKE     = 5;
 const uint8_t PIN_D6_HOLD   = 6;
@@ -120,18 +129,29 @@ volatile uint32_t frontEdges = 0, frontLastUs = 0;
 volatile uint32_t rearEdges  = 0, rearLastUs  = 0;
 volatile uint8_t  divSpeedCnt = 0;
 
-void isrFront() {                          // rising edge
-  frontEdges++;
-  frontLastUs = micros();
-  if (armed && ++divSpeedCnt >= DIV_SPEED_HALF) {
-    divSpeedCnt = 0;
-    PINB = _BV(PB3);                       // toggle D11
+void isrFront() {                          // both edges
+  if (PIND & _BV(PD2)) {                   // rising edge
+    frontEdges++;
+    frontLastUs = micros();
+    if (!armed) return;
+    PORTB |= _BV(PB2);                     // D10 WSS_F_OUT follows the input
+    if (++divSpeedCnt >= DIV_SPEED_HALF) {
+      divSpeedCnt = 0;
+      PINB = _BV(PB3);                     // toggle D11
+    }
+  } else {
+    PORTB &= ~_BV(PB2);
   }
 }
 
-void isrRear() {
-  rearEdges++;
-  rearLastUs = micros();
+void isrRear() {                           // both edges
+  if (PIND & _BV(PD3)) {                   // rising edge
+    rearEdges++;
+    rearLastUs = micros();
+    if (armed) PORTB |= _BV(PB5);          // D13 WSS_R_OUT follows the input
+  } else {
+    PORTB &= ~_BV(PB5);
+  }
 }
 
 // Frequency from edges counted between two samples, timed edge-to-edge for
@@ -169,6 +189,9 @@ float    frontHist[DECEL_SAMPLES] = {0};
 uint8_t  histIdx = 0;
 bool     abruptDecel = false;
 float    decelPeakKph = 0;                 // speed before the drop, for serial
+bool     decelPending = false;             // drop seen, waiting DECEL_CONFIRM_MS
+float    decelRefHz = 0;                   // peak the pending drop is measured from
+uint32_t decelSinceMs = 0;                 // when the pending drop was first seen
 
 bool     armCond[ARM_COUNT]  = {};         // button AND DIP switch
 bool     armIn[ARM_IN_COUNT] = {};         // each input, debounced / latched
@@ -194,13 +217,14 @@ void setup() {
   pinMode(PIN_BRAKE, INPUT_PULLUP);
 
   const uint8_t outs[] = { PIN_ERR_LED, PIN_D6_HOLD, PIN_D7_PULSE,
-                           PIN_DIV_SPEED, PIN_LOCK };
+                           PIN_FRONT_OUT, PIN_DIV_SPEED, PIN_LOCK, PIN_REAR_OUT };
   for (uint8_t p : outs) { digitalWrite(p, LOW); pinMode(p, OUTPUT); }
   for (uint8_t p : PIN_ARM_IN) pinMode(p, INPUT_PULLUP);
   for (uint8_t p : PIN_ARM_LED) { digitalWrite(p, LOW); pinMode(p, OUTPUT); }
 
-  attachInterrupt(digitalPinToInterrupt(PIN_FRONT_IN), isrFront, RISING);
-  attachInterrupt(digitalPinToInterrupt(PIN_REAR_IN), isrRear, RISING);
+  // CHANGE: both edges, so D10 / D13 copy the inputs' duty cycle too.
+  attachInterrupt(digitalPinToInterrupt(PIN_FRONT_IN), isrFront, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(PIN_REAR_IN), isrRear, CHANGE);
 
 #if DEBUG_SERIAL
   Serial.begin(115200);
@@ -237,6 +261,8 @@ void readArm(uint32_t now) {
   armed = ok;
   if (!armed) {                            // ARM1 or ARM2 opened
     digitalWrite(PIN_DIV_SPEED, LOW);
+    digitalWrite(PIN_FRONT_OUT, LOW);
+    digitalWrite(PIN_REAR_OUT, LOW);
     eventActive = lockPulseActive = lockLatched = false;
     lockAboveSinceMs = 0;
   }
@@ -268,10 +294,20 @@ void sampleFrequencies() {
   histIdx = (histIdx + 1) % DECEL_SAMPLES;
   float peakHz = 0;
   for (uint8_t i = 0; i < DECEL_SAMPLES; i++) peakHz = max(peakHz, frontHist[i]);
-  float peakKph = peakHz / 6.0f;
-  float dropKph = peakKph - front.hz / 6.0f;
-  abruptDecel = (int16_t)(peakKph + 0.5f) >= EVENT_MIN_KPH && dropKph >= DECEL_DROP_KPH;
-  if (abruptDecel) decelPeakKph = peakKph;
+  const float keep = 1.0f - DECEL_DROP_PCT / 100.0f;   // 0.85 for 15 %
+  uint32_t now = millis();
+
+  if (!decelPending) {
+    // New drop: >= DECEL_DROP_PCT below the window peak, from >= EVENT_MIN_KPH.
+    bool drop = (int16_t)(peakHz / 6.0f + 0.5f) >= EVENT_MIN_KPH && front.hz <= peakHz * keep;
+    if (drop) { decelPending = true; decelRefHz = peakHz; decelSinceMs = now; }
+  } else if (front.hz > decelRefHz * keep) {
+    decelPending = false;                 // recovered before the confirm time: ignore
+  }
+
+  // Confirmed once the drop has held DECEL_CONFIRM_MS (stays true while held).
+  abruptDecel = decelPending && now - decelSinceMs >= DECEL_CONFIRM_MS;
+  if (abruptDecel) decelPeakKph = decelRefHz / 6.0f;
 }
 
 // D12: never cleared by speed, only by power-off (or by

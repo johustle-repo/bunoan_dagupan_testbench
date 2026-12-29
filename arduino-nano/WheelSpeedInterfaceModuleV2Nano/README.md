@@ -1,8 +1,8 @@
 # Wheel Speed Interface Module (WSIM) v2 — Arduino Nano
 
 Reduced port of `arduino-mega/WheelSpeedInterfaceModuleV2`. The Mega version is
-unchanged and is the reference for the removed parts: TCS out, RPM out, WSS
-front/rear out, rotary encoder, test generator, 4-digit display and speed relay.
+unchanged and is the reference for the removed parts: TCS out, RPM out, rotary
+encoder, test generator, 4-digit display and speed relay.
 
 ## Pinout
 
@@ -14,8 +14,10 @@ front/rear out, rotary encoder, test generator, 4-digit display and speed relay.
 | D5 | D5 | IN | Brake switch to GND |
 | D6 | D6 | OUT | EVT_HOLD: 5 s on a brake event, 1 s when LOCK latches |
 | D7 | D7 | OUT | EVT_PULSE: three 1 s bursts, plus the self-diagnose pulse |
+| D10 | D8 | OUT | WSS_F_OUT, 1:1 copy of D2 (front) while armed, else LOW |
 | D11 | D11 | OUT | SPD_OUT, front frequency ÷ 6 |
 | D12 | D12 | OUT | LOCK / ABS |
+| D13 | D9 | OUT | WSS_R_OUT, 1:1 copy of D3 (rear) while armed, else LOW (onboard L LED flickers with it) |
 | A4 / A5 | D20 / D21 | I/O / OUT | 1.3" OLED SDA / SCL (SH1106, 128x64) |
 | A2 / A3 | D26 / D27 | OUT | ARM1 / ARM2 LED |
 | A0 / A1 | D24 / D25 | IN | ARM1 / ARM2 push button to GND |
@@ -24,7 +26,7 @@ front/rear out, rotary encoder, test generator, 4-digit display and speed relay.
 D2 and D3 use the internal pull-ups, so no external resistor is needed for a
 0-5 V signal or an open-collector Hall sensor on a short cable.
 
-Free: D10, D13, A6, A7. Each LED: pin → 220 Ω → LED → GND.
+Free: A6, A7 (analog inputs only). Each LED: pin → 220 Ω → LED → GND.
 
 ## Arming table
 
@@ -43,7 +45,7 @@ one is turned OFF, LOCK and any D6 / D7 event stop at once and the error LED
 blinks. After it is ON again, LOCK comes back at 10 km/h.
 
  While not armed, the brake
-switch, D6, D11 and D12 do nothing, and D7 only gives its power-on pulse.
+switch, D6, D10, D11, D12 and D13 do nothing, and D7 only gives its power-on pulse.
 
 ## Power-on self-diagnose (2 s)
 

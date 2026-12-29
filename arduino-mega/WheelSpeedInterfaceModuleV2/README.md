@@ -134,7 +134,7 @@ Same CONFIG section as the Nano version, at the top of
 `WheelSpeedInterfaceModuleV2.ino`:
 
 - `BRAKE_REQUIRES_DECEL`: `false` = brake OR abrupt decel (as drawn); `true` = both
-- `DECEL_DROP_KPH` / `DECEL_WINDOW_MS`: a "sudden drop" is the front speed falling 5 km/h or more below its highest value of the last 300 ms. It triggers D6/D7 when the speed **before** the drop was 10 km/h or more (`EVENT_MIN_KPH`), even if it drops to 0. The brake switch needs the current speed at 10 km/h or more. Serial prints `# EVENT: sudden drop from X to Y km/h` or `# EVENT: brake switch`
+- `DECEL_DROP_PCT` / `DECEL_WINDOW_MS` / `DECEL_CONFIRM_MS`: a "sudden drop" is the front speed falling 15 % or more below its highest value of the last 300 ms (e.g. 40 -> 34 km/h). The drop must then hold, at least 15 % below that peak, for 0.5 s before it counts; if the speed recovers sooner it is ignored. D6 then turns on after its own 0.5 s (`D6_DELAY_MS`), so about 1 s after the drop starts. (The v2 Nano port uses the same rule; the original v1 Nano WSIM still uses a fixed 5 km/h drop with no confirm time.) It triggers D6/D7 when the speed **before** the drop was 10 km/h or more (`EVENT_MIN_KPH`), even if it drops to 0. The brake switch needs the current speed at 10 km/h or more. Serial prints `# EVENT: sudden drop from X to Y km/h` or `# EVENT: brake switch`
 - `TCS_MARGIN`: rear > front by 10 %, rear above 30 Hz, for 200 ms
 - `ENC_REVERSE`: flip encoder direction
 
