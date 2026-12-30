@@ -41,7 +41,7 @@ bool discardFrame = false;
 bool havePacket = false;
 uint32_t lastPacketMs = 0, badFrames = 0, lastSerialReportMs = 0, bytesReceived = 0;
 AbsData latest{};
-uint8_t page = 1;  // LCD page, 1-4 (4 = CAN): the Mega's A5 page pot, or swipe left (next) / right (previous).
+uint8_t page = 0;  // LCD page: 0 main menu (first after the logo), 1-4 (4 = CAN): the Nano's menu, the Mega's A5 page pot, or swipe left (next) / right (previous).
 // Encoder page navigation state (see encoderNav()).
 enum class Nav : uint8_t { FREE, SELECTING, LOCKED };
 Nav nav = Nav::FREE;
@@ -90,9 +90,9 @@ bool parseFrame(char* text) {
   // 24 (+ the Nano's knob-click reset counter 0-255: a +1 step fires the GPIO13 ECU relay)
   // 26 (+ the Nano's ECU check code 0-4 and its knob turn counter 0-255, see AbsData::Ecu)
   // 27 (+ the knob setting in whole Hz, 0-1500, sent even while D9 / D10 are cut)
-  // 28 (+ the page 1-4 (4 = CAN) from the Nano's page / Declog encoder; the screen follows it)
-  // 30 (+ the encoder nav state 0 free / 1 selecting / 2 locked / 3 Declog adjust, and the selected page)
-  // 32 (+ the Declog set value 0-100 Hz and the Declog output state 0 off / 1 release to output / 2 running)
+  // 28 (+ the page 0-4 (0 = main menu, 4 = CAN) from the Nano's page / Declog encoder; the screen follows it)
+  // 30 (+ the encoder nav state 0 free / 1 menu / 2 page open / 3 Declog adjust, and the highlighted menu item)
+  // 32 (+ the Declog set value 0-100 Hz and the Declog output state 0 off / 1 release to output / 2 testing / 3 steady)
   // or 35 (+ the page 4 CAN menu counters 0-255: encoder clicks, OK presses, BACK presses; CanScreen.h).
   constexpr uint8_t MIN_FIELDS = 8, FRONT_FIELDS = 10, LAMP_FIELDS = 13, DECLOG_FIELDS = 14, GEN_FIELDS = 17,
                     NANO_ENC_FIELDS = 18, POT_FIELDS = 19, ENC_FIELDS = 20, SENSOR_FIELDS = 21, ABS_PIN_FIELDS = 22, D6_FIELDS = 23,
@@ -100,7 +100,7 @@ bool parseFrame(char* text) {
   // REF1 and battery: up to 30 V (0-30 V dividers, as on the ECU testbench).
   constexpr unsigned long maximum[MAX_FIELDS] = {1, 1, 100000000UL, 25000, 31000, 5500, 10500, 31000, 100000000UL, 25000,
                                                  15000, 1, 1, 100000000UL, 250000, 250000, 25000, 1023, 3, 2, 1000000UL, 1, 2, 255, 4, 255, 1500, 4, 3, 4,
-                                                 100, 2, 255, 255, 255};
+                                                 100, 3, 255, 255, 255};
   unsigned long values[MAX_FIELDS];
   uint8_t parsed = 0;
   char* p = text + 3;
@@ -144,7 +144,8 @@ bool parseFrame(char* text) {
   latest.knobHz = parsed >= KNOB_FIELDS ? values[26] : 0;  // Blinking knob lamp while the outputs are cut.
   latest.nanoPage = parsed >= PAGE_FIELDS ? uint8_t(values[27]) : 0;  // 0: no Nano page (swipes work).
   latest.nanoNav = parsed >= NAV_FIELDS ? uint8_t(values[28]) : 0;    // 1 selecting, 2 locked, 3 Declog adjust.
-  latest.nanoSel = parsed >= NAV_FIELDS ? uint8_t(values[29]) : 0;    // Selected page while selecting.
+  latest.nanoSel = parsed >= NAV_FIELDS ? uint8_t(values[29]) : 0;    // Highlighted menu item.
+  latest.nanoMenu = parsed >= NAV_FIELDS && !latest.nanoPage && latest.nanoSel;  // Main menu (page 0).
   latest.declogField = parsed >= DECLOG_SET_FIELDS;  // Declog set value and output state (page 3 indicator).
   latest.declogSetHz = latest.declogField ? uint8_t(values[30]) : 0;
   latest.declogOut = latest.declogField ? uint8_t(values[31]) : 0;
@@ -217,7 +218,7 @@ String liveJson() {
   json += d6State(fresh) == 1 ? F("\"open_short\"") : d6State(fresh) == 2 ? F("\"stuck_high\"") : F("null");
   json += F(",\"page\":"); json += page;
   json += F(",\"page_mode\":\"");
-  json += nav == Nav::LOCKED ? F("locked") : nav == Nav::SELECTING ? F("select") : F("free");
+  json += page == 0 ? F("menu") : nav == Nav::LOCKED ? F("locked") : nav == Nav::SELECTING ? F("select") : F("free");
   json += '"';
   json += F(",\"sender\":");
   json += latest.sender == AbsData::MEGA ? F("\"mega\"") : latest.sender == AbsData::NANO ? F("\"nano\"") : F("null");
@@ -227,10 +228,10 @@ String liveJson() {
   const char* const GEN_KEYS[3] = {",\"gen_rear_hz\":", ",\"gen_front_hz\":", ",\"gen_declog_hz\":"};
   for (uint8_t i = 0; i < 3; ++i) { json += GEN_KEYS[i]; json += latest.gens ? String(latest.genHz[i], 1) : String("null"); }
   // Nano page 3: Declog set value (Hz) and D3 output state "off" / "release" (long press held) /
-  // "on" (null with older Nano firmware).
+  // "on" (testing, held) / "steady" (null with older Nano firmware).
   json += F(",\"declog_set_hz\":"); json += latest.declogField ? String(latest.declogSetHz) : String("null");
   json += F(",\"declog_output\":");
-  json += !latest.declogField ? F("null") : latest.declogOut == 2 ? F("\"on\"") : latest.declogOut == 1 ? F("\"release\"") : F("\"off\"");
+  json += !latest.declogField ? F("null") : latest.declogOut == 3 ? F("\"steady\"") : latest.declogOut == 2 ? F("\"on\"") : latest.declogOut == 1 ? F("\"release\"") : F("\"off\"");
   // Wheel the sender's speed encoder adjusts ("rear" / "front"; null without one).
   json += F(",\"speed_encoder\":");
   json += latest.speedSel == 1 ? F("\"rear\"") : latest.speedSel == 2 ? F("\"front\"") : F("null");
@@ -261,10 +262,10 @@ String liveJson() {
   return json;
 }
 
-// Pages 1-3, wrapping round.
+// Swipes without a Nano: main menu (0) and pages 1-4, wrapping round.
 inline uint8_t wrapPage(int p) {
-  const int n = absDisplay::PAGE_COUNT;
-  return uint8_t(((p - 1) % n + n) % n + 1);
+  const int n = absDisplay::PAGE_COUNT + 1;
+  return uint8_t((p % n + n) % n);
 }
 
 // Page navigation with the Mega's A5 page pot: the Mega splits the 0-1023
@@ -292,12 +293,16 @@ struct PagePotFollow {
 
 // Page from the Nano (28 / 30-field frames): its page / Declog encoder
 // picks the page and the Nano runs only that page's signals, so the screen
-// always shows the Nano's page, and its nav state for the footer:
-// SELECT n/3 (single press, turning), LOCKED n/3 (double tap), ADJUST 3/3
+// always shows the Nano's page (0 = main menu, with its highlighted item),
+// and its nav state for the footer: "2x = MENU" on an open page, ADJUST 3/4
 // (long press, Declog). Returns true while it does (swipes ignored).
 bool declogAdjust = false;  // Nano encoder in Declog adjust: footer "ADJUST 3/3".
 bool followNanoPage(bool fresh) {
-  if (!fresh || !latest.nanoPage) { declogAdjust = false; return false; }
+  if (!fresh || (!latest.nanoPage && !latest.nanoMenu)) {
+    declogAdjust = false;
+    nav = Nav::FREE;  // No Nano page: swipes work.
+    return false;
+  }
   if (page != latest.nanoPage) {
     page = latest.nanoPage;
     Serial.print(F("# PAGE from the Nano encoder -> page ")); Serial.println(page);

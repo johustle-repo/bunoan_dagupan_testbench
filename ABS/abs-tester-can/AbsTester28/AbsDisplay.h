@@ -10,6 +10,9 @@
 // drawn anti-aliased (AaGraphics.h) with the Barlow Semi Condensed fonts in
 // AaFonts.h, into off-screen strips that are pushed in one SPI burst each, so
 // nothing flickers. Two pages: swipe left for page 2, swipe right for page 1.
+//   Menu (page 0): the main menu, first after the logo: ABS Tester / Sensor
+//           Tester / Declogging / Diagnostic (pages 1-4), driven by the Nano
+//           page encoder (turn, press = open; double tap on a page = back here).
 //   Header (pages 1-3): SEN VCC (REF1) | BAT. Page 4 (CAN) uses the space for its tabs.
 //   Page 1: one FRONT (D8) speedometer, 0-250 km/h, with the REAR (D7)
 //           speed bar below.
@@ -97,10 +100,11 @@ struct AbsData {
   uint16_t knobHz;               // Nano knob setting in Hz (27 fields), also while D9 / D10 are cut.
   uint8_t nanoPage;              // Page from the Nano page / Declog encoder (28 fields), 0 = none.
   uint8_t nanoNav;               // Nano encoder: 0 free, 1 selecting, 2 locked, 3 Declog adjust (30 fields).
-  uint8_t nanoSel;               // Nano encoder: page being selected (1-3), 0 when not selecting.
+  uint8_t nanoSel;               // Nano encoder: highlighted menu item (1-4), 0 when a page is open.
+  bool nanoMenu;                 // Nano is on its main menu (page field 0 with an item highlighted).
   bool declogField;              // Frame carries the Declog set value and output state (32 fields).
   uint8_t declogSetHz;           // Declog set value, 0-100 Hz (turned on page 3).
-  uint8_t declogOut;             // Declog output: 0 D3 off, 1 long press held (release to output), 2 D3 running.
+  uint8_t declogOut;             // Declog output: 0 D3 off, 1 long press held (release to output), 2 testing (held), 3 steady.
   bool canKeys;                  // Frame carries the page 4 CAN menu counters (35 fields).
   uint8_t canKey[3];             // Encoder clicks, OK presses, BACK presses on page 4, each 0-255 wrapping.
 };
@@ -196,9 +200,9 @@ uint16_t scratch[SCRATCH_PX];
 // then drawn again with every gauge frame.
 uint16_t* dialBg = nullptr;
 
-enum Mode : uint8_t { NONE, LOCKED, PAGE1, PAGE2, PAGE3, PAGE4 } mode = NONE;
+enum Mode : uint8_t { NONE, LOCKED, PAGE1, PAGE2, PAGE3, PAGE4, MENU } mode = NONE;
 uint8_t dialFor = 0;  // Page whose dial is in dialBg (0 = none).
-enum Slot : uint8_t { S_TOP0, S_TOP1, S_LAMPS, S_DOTS, S_BAR0, S_BAR1, S_DECLOG, S_LOCK, S_INPUT, SLOT_COUNT };
+enum Slot : uint8_t { S_TOP0, S_TOP1, S_LAMPS, S_DOTS, S_BAR0, S_BAR1, S_DECLOG, S_LOCK, S_INPUT, S_MENU, S_MENU_FOOT = S_MENU + 4, SLOT_COUNT };
 char shown[SLOT_COUNT][40];
 uint32_t lastGaugeMs = 0, lastTextMs = 0, selfTestStartMs = 0;
 bool selfTestActive = false;
@@ -361,13 +365,15 @@ void logicLamps(bool live, float inHz, uint8_t fault) {
 // the right and one dot per page (the shown page in cyan). While the knob is
 // selecting (sel 1-3), the left reads "SELECT 2/3" in amber, the right names
 // the page that a press will lock, and that page's dot blinks amber.
-// Locked by the encoder: the left reads "LOCKED 2/3" in cyan. Declog adjust
+// Opened from the Nano's main menu (locked): the left reads "2x = MENU" in
+// cyan, the double tap that goes back to it. Declog adjust
 // (Nano encoder long press): "ADJUST 3/3" and DECLOG in amber.
 void drawNav(uint8_t page, uint8_t sel, bool blinkOn, bool locked, bool adjust = false) {
   const bool selecting = sel != 0;
   const uint8_t target = selecting ? sel : page;
   char s[16];
   snprintf(s, sizeof(s), "%s %u/%u", selecting ? "SELECT" : adjust ? "ADJUST" : locked ? "LOCKED" : "PAGE", target, PAGE_COUNT);
+  if (locked && !selecting && !adjust) strlcpy(s, "2x = MENU", sizeof(s));
   render(NAV_X, DOTS_Y, NAV_W, DOTS_H, [&](aa::Buf& b) {
     aa::fill(b, BG);
     aa::text(b, aaSmall, s, NAV_X, DOTS_Y + 12, selecting || adjust ? AMBER : locked ? ACCENT : MUTED, aa::LEFT, 1);
@@ -543,8 +549,10 @@ constexpr uint32_t ABS_FLASH_MS = 400;  // Online lamp flash (400 ms on / 400 ms
 // has the ECU lamp), from the Nano's 31st / 32nd A1 fields:
 //   grey lamp + "Output Off"     D3 off;
 //   amber lamp blinking + "Release"  long press held: releasing outputs the set value;
-//   green lamp + "Output 78%"    D3 running; it blinks 5 times when the
-//                                output is triggered (released) or changes.
+//   green lamp + "Testing 78%"   long press held, D3 running; it blinks 5 times
+//                                when the output starts or changes;
+//   green lamp + "Steady 78%"    D3 running until the next press; it blinks 5
+//                                times when started, not on each turn.
 // Second row: "Set 78%" (0-100 Hz = 0-100 %), amber while it differs from what D3 outputs (a long
 // press would change D3), grey when equal.
 struct DeclogView { int8_t state; bool lit; int setHz, outHz; };
@@ -554,9 +562,9 @@ uint32_t declogBlinkStartMs = 0;
 bool declogBlinking = false;
 DeclogView declogLamp(const AbsData& d, bool running, uint32_t now) {
   if (!running || !d.declogField) { declogShownOut = -1; declogBlinking = false; return {-1, false, 0, 0}; }
-  const int out = d.declogOut == 2 ? int(lroundf(d.genHz[2])) : 0;
+  const int out = d.declogOut >= 2 ? int(lroundf(d.genHz[2])) : 0;
   DeclogView v = {int8_t(d.declogOut), true, d.declogSetHz, out};
-  const int shownOut = d.declogOut == 2 ? out : -1;
+  const int shownOut = d.declogOut == 3 ? 1000 : d.declogOut == 2 ? out : -1;  // 1000: steady, any Hz.
   if (shownOut != declogShownOut) {  // Output triggered, changed or stopped.
     declogBlinking = shownOut >= 0;
     declogBlinkStartMs = now;
@@ -574,15 +582,15 @@ DeclogView declogLamp(const AbsData& d, bool running, uint32_t now) {
 void declogBadge(aa::Buf& b, const DeclogView& v) {
   if (v.state < 0) return;
   const float cx = P2X + P2W - 16, cy = P2Y + 13;  // Same spot as the page 1 ECU lamp.
-  const uint16_t c = v.state == 2 ? GREEN : v.state == 1 ? AMBER : MUTED;
+  const uint16_t c = v.state >= 2 ? GREEN : v.state == 1 ? AMBER : MUTED;
   ecuLight(b, cx, cy, c, v.state != 0 && v.lit);
   char line[16];
   // Shown in % like the DECLOG bar: 0-100 Hz = 0-100 %.
-  if (v.state == 2) snprintf(line, sizeof(line), "Output %d%%", v.outHz);
+  if (v.state >= 2) snprintf(line, sizeof(line), v.state == 3 ? "Steady %d%%" : "Testing %d%%", v.outHz);
   else strlcpy(line, v.state == 1 ? "Release" : "Output Off", sizeof(line));
   aa::text(b, aaLabel, line, cx - 13, P2Y + 18, v.state == 0 ? MUTED : c, aa::RIGHT, 1);
   snprintf(line, sizeof(line), "Set %d%%", v.setHz);
-  const bool pending = v.state == 2 ? v.setHz != v.outHz : v.setHz > 0;
+  const bool pending = v.state >= 2 ? v.setHz != v.outHz : v.setHz > 0;
   aa::text(b, aaLabel, line, cx - 13, P2Y + 38, pending ? AMBER : MUTED, aa::RIGHT, 1);
 }
 
@@ -591,7 +599,7 @@ void declogBadge(aa::Buf& b, const DeclogView& v) {
 // at the top right of the gauge panel).
 void ecuOffline(int8_t ecu) {
   const char* reason = ecu == AbsData::ECU_REAR ? "No REAR return signal"
-                     : ecu == AbsData::ECU_FRONT ? "No FRONT return signal" : "ABS Disconnected";
+                     : ecu == AbsData::ECU_FRONT ? "No FRONT return signal" : "Communication Failed";
   constexpr int MID = P2X + P2W / 2;
   render(P2X, DY, P2W, DH, [&](aa::Buf& b) {
     aa::fill(b, BG);
@@ -805,6 +813,89 @@ void lockedText(const AbsData& d) {
   });
 }
 
+// ---- Page 0: main menu ----
+// Like the old Nokia menus: a 2 x 2 grid of big icons with the name below, in
+// reading order. The highlighted one has a cyan edge, a full-colour icon and
+// white text. Only tiles that change are redrawn. The bottom line says how to
+// use it, or why the encoder does nothing (it is on the Nano, so it needs the link).
+constexpr int MENU_Y = 34, TILE_W = 153, TILE_H = 88, TILE_GAP = 6;
+const char* const MENU_NAMES[PAGE_COUNT] = {"ABS Tester", "Sensor Tester", "Declogging", "Diagnostic"};
+const uint16_t MENU_COLORS[PAGE_COUNT] = {AMBER, ACCENT, rgb(0x5a, 0x9c, 0xff), GREEN};
+
+// Icon i centred on (cx, cy), about 48 px high, in colour c on background bg.
+void menuIcon(aa::Buf& b, uint8_t i, float cx, float cy, uint16_t c, uint16_t bg) {
+  if (i == 0) {  // ABS warning-lamp symbol.
+    absSymbol(b, cx, cy, 22, c, aaPill);
+  } else if (i == 1) {  // Toothed wheel with a speed sensor beside it.
+    const float wx = cx - 11;
+    for (int k = 0; k < 10; ++k) {
+      const float a = k * TWO_PI / 10, ca = cosf(a), sa = sinf(a);
+      aa::stroke(b, wx + ca * 14, cy + sa * 14, wx + ca * 20, cy + sa * 20, 6, 5, c);
+    }
+    aa::circle(b, wx, cy, 17, c);
+    aa::circle(b, wx, cy, 10, bg);
+    aa::circle(b, wx, cy, 4, c);
+    aa::roundRect(b, wx + 26, cy - 6, 15, 12, 3, c);
+    aa::stroke(b, wx + 41, cy, wx + 50, cy, 3, 3, c);
+  } else if (i == 2) {  // Brake fluid drop with the pulse signal in it.
+    aa::stroke(b, cx, cy + 7, cx, cy - 22, 30, 1, c);
+    aa::circle(b, cx, cy + 7, 15, c);
+    const float lo = cy + 12, hi = cy + 3;
+    aa::stroke(b, cx - 10, lo, cx - 5, lo, 2.4f, 2.4f, bg);
+    aa::stroke(b, cx - 5, lo, cx - 5, hi, 2.4f, 2.4f, bg);
+    aa::stroke(b, cx - 5, hi, cx, hi, 2.4f, 2.4f, bg);
+    aa::stroke(b, cx, hi, cx, lo, 2.4f, 2.4f, bg);
+    aa::stroke(b, cx, lo, cx + 5, lo, 2.4f, 2.4f, bg);
+    aa::stroke(b, cx + 5, lo, cx + 5, hi, 2.4f, 2.4f, bg);
+    aa::stroke(b, cx + 5, hi, cx + 10, hi, 2.4f, 2.4f, bg);
+  } else {  // Magnifier over a trace.
+    const float mx = cx - 4, my = cy - 4;
+    aa::stroke(b, mx + 13, my + 13, mx + 24, my + 24, 6, 7, c);
+    aa::circle(b, mx, my, 19, c);
+    aa::circle(b, mx, my, 15, bg);
+    aa::stroke(b, mx - 11, my, mx - 6, my, 2.4f, 2.4f, c);
+    aa::stroke(b, mx - 6, my, mx - 3, my - 8, 2.4f, 2.4f, c);
+    aa::stroke(b, mx - 3, my - 8, mx + 2, my + 8, 2.4f, 2.4f, c);
+    aa::stroke(b, mx + 2, my + 8, mx + 5, my, 2.4f, 2.4f, c);
+    aa::stroke(b, mx + 5, my, mx + 11, my, 2.4f, 2.4f, c);
+  }
+}
+
+void drawMenuTile(uint8_t i, bool on) {
+  const int x = P2X + (i % 2) * (TILE_W + TILE_GAP), y = MENU_Y + (i / 2) * (TILE_H + TILE_GAP);
+  const uint16_t face = on ? aa::mix(PANEL, ACCENT, 45) : PANEL;
+  const uint16_t c = on ? MENU_COLORS[i] : aa::mix(PANEL, MENU_COLORS[i], 140);
+  render(x, y, TILE_W, TILE_H, [&](aa::Buf& b) {
+    aa::fill(b, BG);
+    aa::roundRect(b, x, y, TILE_W, TILE_H, 10, face, on ? ACCENT : PANEL_EDGE, on ? 2 : 1);
+    menuIcon(b, i, x + TILE_W / 2.0f, y + 34, c, face);
+    aa::text(b, aaTitle, MENU_NAMES[i], x + TILE_W / 2, y + 78, on ? TEXT : MUTED, aa::CENTER);
+  });
+}
+
+void menuScreen(const AbsData& d, uint8_t sel, bool fresh) {
+  if (fresh) {
+    render(P2X, 4, P2W, 28, [](aa::Buf& b) {
+      aa::fill(b, BG);
+      aa::text(b, aaTitle, "MAIN MENU", W / 2, 26, ACCENT, aa::CENTER, 1);
+    });
+  }
+  const bool live = d.link == AbsData::LIVE;
+  for (uint8_t i = 0; i < PAGE_COUNT; ++i) {
+    const bool on = live && d.nanoMenu && sel == i + 1;
+    if (changed(S_MENU + i, on ? "1" : "0")) drawMenuTile(i, on);
+  }
+  const char* foot = live ? (d.nanoMenu ? "Turn = select    Press = open" : "Swipe to change page")
+                   : d.link == AbsData::WAITING ? "WAITING FOR DATA    Swipe to change page"
+                                                : "NO LINK    Swipe to change page";
+  if (changed(S_MENU_FOOT, live ? (d.nanoMenu ? "enc" : "swipe") : d.link == AbsData::WAITING ? "wait" : "lost")) {
+    render(P2X, 220, P2W, 18, [&](aa::Buf& b) {
+      aa::fill(b, BG);
+      aa::text(b, aaSmall, foot, W / 2, 233, live ? MUTED : RED, aa::CENTER, 1);
+    });
+  }
+}
+
 // Power-on intro, the only start-up animation (LOGO_MS in all): the TRN
 // TECHRONIKS logo (LogoBitmap.h, 240 x 111, centred on black) with a glitch
 // effect:
@@ -1000,27 +1091,30 @@ inline float ease(float& shownV, float target, float snap) {
   return shownV;
 }
 
-// Call every loop. page: 1-4 (4 = CAN, drawn by page4Draw); sel: the page the knob is pointing at while
-// selecting, 0 when not selecting; locked: the encoder holds the page.
+// Call every loop. page: 0 main menu, 1-4 (4 = CAN, drawn by page4Draw); sel: the menu item (page) the
+// knob is pointing at, 0 when not selecting; locked: the encoder holds the page.
 void update(const AbsData& d, uint8_t page, uint8_t sel = 0, bool locked = false, bool declogAdj = false) {
   const uint32_t now = millis();
   const bool running = d.link == AbsData::LIVE && d.keyOn;
-  const Mode want = page == 4 ? PAGE4 : page == 3 ? PAGE3 : page == 2 ? PAGE2 : running ? PAGE1 : LOCKED;
+  static bool selfTestDone = false;  // Runs the first time page 1 opens from the menu.
+  const Mode want = page == 0 ? MENU : page == 4 ? PAGE4 : page == 3 ? PAGE3 : page == 2 ? PAGE2 : running ? PAGE1 : LOCKED;
   if (want != mode) {
     // The switch-on self-test runs when page 1 comes up with live data after
     // the waiting / no link screen (not when coming back from page 2).
-    if (want == PAGE1 && (mode == LOCKED || mode == NONE)) { selfTestActive = true; selfTestStartMs = now; }
+    if (want == PAGE1 && (mode == LOCKED || mode == NONE || !selfTestDone)) { selfTestActive = selfTestDone = true; selfTestStartMs = now; }
     if (want != PAGE1) selfTestActive = false;
     clearScreen();
-    if (want != LOCKED && want != PAGE4) cacheDial(want == PAGE1 ? 1 : want == PAGE2 ? 2 : 3);
+    if (want == PAGE1 || want == PAGE2 || want == PAGE3) cacheDial(want == PAGE1 ? 1 : want == PAGE2 ? 2 : 3);
     mode = want;
     lastGaugeMs = lastTextMs = 0;
+    if (mode == MENU) menuScreen(d, sel, true);
   }
   const uint32_t testMs = now - selfTestStartMs;
   const EcuView ev = ecuLamp(d, now);  // Every loop, so the blink timing holds on any page.
   const bool knobLit = knobBlink(d.knobHz);  // Knob lamp blink, every loop so it stays even.
   if (selfTestActive && (!running || testMs >= SELF_TEST_MS)) selfTestActive = false;
   const bool selfTest = selfTestActive;
+  if (mode == MENU) { menuScreen(d, sel, false); return; }  // Every loop, so turning feels quick.
 
   if ((mode == PAGE1 || mode == PAGE2 || mode == PAGE3) && now - lastGaugeMs >= GAUGE_REFRESH_MS) {
     lastGaugeMs = now;
@@ -1060,8 +1154,8 @@ void update(const AbsData& d, uint8_t page, uint8_t sel = 0, bool locked = false
       const float hz = ease(easeDeclog, running ? constrain(d.declogHz, 0.0f, DECLOG_MAX_HZ) : 0.0f, 0.05f);
       // Output indicator top right: state, lamp phase, set and output Hz.
       const DeclogView dv = declogLamp(d, running, now);
-      const int32_t key = lroundf(hz * 20) | int32_t(dv.state + 1) << 12 | int32_t(dv.lit) << 14
-                          | int32_t(dv.setHz & 0x7f) << 15 | int32_t(dv.outHz & 0x7f) << 22;
+      const int32_t key = lroundf(hz * 20) | int32_t(dv.state + 1) << 12 | int32_t(dv.lit) << 15
+                          | int32_t(dv.setHz & 0x7f) << 16 | int32_t(dv.outHz & 0x7f) << 23;
       if (key != shownGaugeKey[0]) {
         shownGaugeKey[0] = key;
         declogView = dv;

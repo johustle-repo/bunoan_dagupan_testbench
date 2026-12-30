@@ -378,8 +378,8 @@ function show(d){
  for(const id of['frontCard','declogCard','ref1Tile','batTile'])$(id).classList.toggle('stale',!on);
  $('keyDot').className='dot'+(on?' on':'');$('keyText').textContent=on?'KEY ON':'KEY OFF';
  // LCD page chip: the page shown (the Nano page / Declog encoder press cycles them).
- const pg=d.page>=1&&d.page<=4?d.page:1;
- $('pageChip').textContent=`LCD ${pg}/4 ${PAGES[pg-1]}`;$('pageChip').className='chip';
+ const pg=d.page>=0&&d.page<=4?d.page:1;  // 0 = main menu.
+ $('pageChip').textContent=pg?`LCD ${pg}/4 ${PAGES[pg-1]}`:'LCD MENU';$('pageChip').className='chip';
  // Generator settings (no pin names, as on the LCD). With the KY-040 speed
  // encoder (speed_encoder "rear" / "front") REAR / FRONT come from it and the
  // wheel it adjusts is amber, with ADJUST on its gauge (FRONT) or bar (REAR);
@@ -411,7 +411,7 @@ function show(d){
  if(EC){$('ecuState').style.setProperty('--c',EC[1]);$('ecuText').textContent=EC[0];$('ecuDot').classList.toggle('dark',ecu==='unknown');
   $('knobText').textContent=Math.floor(knob/6)+'kph';$('knobRow').style.setProperty('--c',knob>0?'var(--amber)':'var(--dim)');}
  // The reason replaces the REAR bar row while the check fails (as on the LCD).
- $('frontErrTitle').textContent=ecu==='rear_no_return'?'NO REAR RETURN SIGNAL':ecu==='front_no_return'?'NO FRONT RETURN SIGNAL':'ABS DISCONNECTED';
+ $('frontErrTitle').textContent=ecu==='rear_no_return'?'NO REAR RETURN SIGNAL':ecu==='front_no_return'?'NO FRONT RETURN SIGNAL':'COMMUNICATION FAILED';
  $('frontErrText').textContent='Turn the knob to check again';
  $('frontErr').hidden=!fail;$('frontRow').hidden=fail;$('frontCard').classList.toggle('fault',fail);
  // Speed sensor (Nano D6, or GPIO34 on the ESP32): always shown.

@@ -24,10 +24,10 @@
 //   the 21st frame field; the ESP32 uses it instead of its GPIO34. With no
 //   pulses the D6 level is the 23rd field: LOW = "OPEN OR SHORT SENSOR",
 //   HIGH = "NO PULSE (STUCK HIGH)" on the ESP32 page 2.
-//   A7 ABS light button for the ESP32 screen: A7 -> push button -> 5V, plus
-//   10 kOhm A7 -> GND (A7 is analog-only, read with analogRead). The ABS
-//   light is ON while the button is released (A7 LOW) and OFF while it is
-//   pressed (A7 HIGH). Sent as the 22nd frame field (1 = light on). (No TCS
+//   A7 ABS light, negative switch: A7 -> switch -> GND, plus
+//   10 kOhm A7 -> 5V (A7 is analog-only, read with analogRead). The ABS
+//   light is ON while the switch is closed (A7 LOW) and OFF while it is
+//   open (A7 HIGH). Sent as the 22nd frame field (1 = light on). (No TCS
 //   LED: no free pin. TCS is still worked out here and shown on the ESP32
 //   screen and dashboard.)
 //   D13 ABS LED, active low (5V -> resistor -> LED -> D13): follows the A7
@@ -49,6 +49,7 @@
 //   The page is chosen here (encoder press, PageSelect.h) and sent to the
 //   ESP32 as the 28th frame field; the ESP32 screen follows it. Only that
 //   page's signals run, the rest are off / read 0:
+//     page 0 MENU:   main menu, first after power-up: nothing runs
 //     page 1 SPEED:  D9 / D10 out, D4 (/6) / D11 (/15) out, D7 / D8 in, D13 ABS LED
 //     page 2 SENSOR: D6 in only, no outputs
 //     page 3 DECLOG: D3 out, D2 in
@@ -56,8 +57,8 @@
 // SoftwareSerial owns the pin-change interrupts, so Timer2 (compare A) samples
 // D2, D6, D7 and D8 at 20 kHz instead (up to about 10 kHz per input).
 
-const byte ABS_IN = A7;  // ABS light button to 5V, 10 kOhm to GND: released (LOW) = light on, pressed (HIGH) = off.
-const int ABS_PRESSED_ABOVE = 512;  // A7 reading (analog-only pin).
+const byte ABS_IN = A7;  // ABS negative switch to GND, 10 kOhm to 5V: closed (LOW) = light on, open (HIGH) = off.
+const int ABS_OPEN_ABOVE = 512;  // A7 reading (analog-only pin): above = switch open.
 const byte ABS_LED = 13;
 
 // Speeds and Declog are measured every 100 ms and sent to the ESP32 10 times
@@ -90,7 +91,7 @@ unsigned long lastPublish = 0, lastVoltsMs = 0, lastReportMs = 0;
 unsigned int voltsMv[2] = {0, 0};  // REF1, battery, as sent to the ESP32.
 
 bool speedsEqual = true;
-bool absInputOn = true;  // A7 ABS light button (on until pressed), read every 100 ms.
+bool absInputOn = false;  // A7 ABS negative switch (off until closed to GND), read every 100 ms.
 // ECU reset counter: +1 on every knob double click (reset), sent as the 24th
 // A1 field. The ESP32 fires its GPIO13 relay on each +1 step, which cuts the
 // ABS ECU's power for 2 s so it boots fresh (latched error cleared).
@@ -199,14 +200,14 @@ float smoothed(uint8_t i, float v) {
 // Hz x100, the rear (D9) / front (D10) encoder and Declog (encoder -> D3)
 // generator outputs in Hz x100, 0,0 (the Mega's old page pot slots), the
 // single wheel the speed encoder adjusts (always 0: the knob drives both),
-// the D6 speed sensor Hz x100, the A7 ABS light button (1 = light on, button released),
+// the D6 speed sensor Hz x100, the A7 ABS switch (1 = light on, switched to GND),
 // the D6 sensor state (0 pulses OK, 1 open / short = stuck LOW, 2 stuck HIGH),
 // the knob-click ECU reset counter (0-255, ESP32 GPIO13 relay), the ECU check code (0 not checked,
 // 1 OK, 2 rear no return, 3 front no return, 4 both = ECU disconnected) and the knob turn counter
 // (0-255, ESP32 white CHECKING lamp), the knob setting in whole Hz (0-1500, sent even while D9 / D10
-// are cut, for the ESP32's blinking knob lamp) and the page (1-4, chosen with the page / Declog
-// encoder; the ESP32 screen follows it), the encoder nav state (0 free, 1 selecting, 2 locked,
-// 3 Declog adjust) and the selected page (1-4 while selecting, else 0), the Declog set value
+// are cut, for the ESP32's blinking knob lamp) and the page (0 main menu, 1-4, chosen with the page / Declog
+// encoder; the ESP32 screen follows it), the encoder nav state (1 in the main menu, 2 page open,
+// 3 Declog adjust) and the highlighted menu item (1-4 in the menu, else 0), the Declog set value
 // (0-100 Hz, turned on page 3) and the Declog output state (0 D3 off, 1 long press held =
 // release to output, 2 D3 running), and the page 4 CAN menu counters (encoder clicks,
 // OK presses, BACK presses, each 0-255 wrapping) (35 fields, the ESP32's MAX_FIELDS frame), then
@@ -244,9 +245,9 @@ void sendFrame() {
     unsigned(absInputOn), unsigned(sensorState), unsigned(ecuResetCount),
     unsigned(speedEnc::ecuCode()), unsigned(speedEnc::turnCount),
     unsigned(speedEnc::frontHz()),   // Knob setting in Hz (also while the outputs are cut).
-    unsigned(pageSel::page),         // Page 1-4 (the ESP32 screen follows it; 4 = CAN).
-    unsigned(pageSel::nav), unsigned(pageSel::sel),  // Encoder nav (0 free, 1 select, 2 locked, 3 Declog adjust), selected page.
-    unsigned(declogEnc::hz), unsigned(declogEnc::outState()),  // Declog set Hz, output state (0 off, 1 release to output, 2 running).
+    unsigned(pageSel::page),         // Page 0 menu, 1-4 (the ESP32 screen follows it; 4 = CAN).
+    unsigned(pageSel::nav), unsigned(pageSel::sel),  // Encoder nav (1 menu, 2 page open, 3 Declog adjust), highlighted menu item.
+    unsigned(declogEnc::hz), unsigned(declogEnc::outState()),  // Declog set Hz, output state (0 off, 2 testing, 3 steady).
     unsigned(declogEnc::canTurns), unsigned(declogEnc::canOk), unsigned(declogEnc::canBack));  // Page 4 CAN menu counters.
   if (count < 0 || count > int(sizeof(linkBuffer) - 5)) return;
   uint8_t checksum = 0;
@@ -304,10 +305,10 @@ void setup() {
   pinMode(2, INPUT);
   for (uint8_t pin : inputPins) pinMode(pin, INPUT);
 
-  pinMode(ABS_IN, INPUT);  // A7: analog-only, external 10 kOhm to GND.
+  pinMode(ABS_IN, INPUT);  // A7: analog-only, external 10 kOhm to 5V.
   pinMode(ABS_LED, OUTPUT);  // D13, with the onboard L LED.
 
-  digitalWrite(ABS_LED, LOW);
+  digitalWrite(ABS_LED, HIGH);  // Off until A7 is switched to GND.
 
   ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
     previousHigh1 = D7_HIGH();
@@ -329,7 +330,7 @@ void setup() {
   potgen::begin();    // Outputs D9 / D10 / D3.
   speedEnc::begin();  // Speed encoder on A0 / A1 / A5, both wheels at 0 km/h.
   declogEnc::begin(); // Page / Declog encoder on A2 / D12 / A6, Declog 0 Hz.
-  applyPage();        // Power-up: page 1.
+  applyPage();        // Power-up: main menu, no outputs.
 
 }
 
@@ -338,7 +339,7 @@ void loop() {
   if (declogEnc::update(now)) {  // Encoder lock / long press changed the page: switch the outputs.
     applyPage();
   }
-  potgen::update(declogEnc::outHz);  // D3 Declog: the set value after a long press (0 off page 3).
+  potgen::update(declogEnc::outHz);  // D3 Declog: the set value while TESTING (held) or STEADY runs (0 off page 3).
   speedEnc::update(now);  // Speed encoder turns and button.
 
   if (micros() - windowStartUs >= MEASURE_US) {
@@ -391,7 +392,7 @@ void loop() {
     if (!pageSel::sensorOn()) sensorHz = 0;
     // D6 check before using the reading: no pulses -> look at the level.
     sensorState = sensorHz > 0 ? SENSOR_OK : D6_HIGH() ? SENSOR_STUCK_HIGH : SENSOR_OPEN_SHORT;
-    absInputOn = analogRead(ABS_IN) <= ABS_PRESSED_ABOVE;  // A7 button: released = ABS light on, pressed = off.
+    absInputOn = analogRead(ABS_IN) <= ABS_OPEN_ABOVE;  // A7 switch: closed to GND = ABS light on, open = off.
 
     float rawSpeed1 = hzToKmh(frequencyHz1);
     float rawSpeed2 = hzToKmh(frequencyHz2);
@@ -431,7 +432,7 @@ void loop() {
     lastReportMs = now;
 
     Serial.print("Page (encoder press): ");
-    Serial.println(pageSel::page == 1 ? "1 SPEED" : pageSel::page == 2 ? "2 SENSOR" : pageSel::page == 3 ? "3 DECLOG" : "4 CAN");
+    Serial.println(pageSel::page == 0 ? "0 MENU" : pageSel::page == 1 ? "1 SPEED" : pageSel::page == 2 ? "2 SENSOR" : pageSel::page == 3 ? "3 DECLOG" : "4 CAN");
 
     Serial.print("D7 Frequency: ");
     Serial.print(frequencyHz1, 1);
@@ -458,10 +459,10 @@ void loop() {
     Serial.print("ABS: ");
     Serial.println(absActive ? "ACTIVE" : "OFF");
 
-    Serial.print("ABS light button (A7 ");
+    Serial.print("ABS switch (A7 ");
     Serial.print(analogRead(ABS_IN));
     Serial.print("): ");
-    Serial.println(absInputOn ? "released = light ON" : "PRESSED = light OFF");
+    Serial.println(absInputOn ? "to GND = light ON" : "open = light OFF");
 
     Serial.print("Declog (D2): ");
     Serial.print(declogHz, 1);

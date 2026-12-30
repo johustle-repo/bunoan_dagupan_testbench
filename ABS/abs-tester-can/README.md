@@ -30,7 +30,7 @@ This is a copy of `arduino-nano/NanoAbsTester` and `esp32-abs-tester-28/AbsTeste
 | D10 | OUT | Front wheel speed generator, 0–1500 Hz → testbench / ABS ECU |
 | D11 | OUT | Front generator ÷ 15 (D10 ÷ 15, 0–100 Hz) |
 | D12 | IN | Page / Declog encoder DT (B) |
-| D13 | OUT | ABS LED, through a resistor to GND |
+| D13 | OUT | ABS LED, active low: 5V → resistor → LED → D13 |
 | A0 | IN | Speed encoder (EC11) A |
 | A1 | IN | Speed encoder (EC11) B |
 | A2 | IN | Page / Declog encoder CLK (A) |
@@ -38,7 +38,7 @@ This is a copy of `arduino-nano/NanoAbsTester` and `esp32-abs-tester-28/AbsTeste
 | A4 | IN | Battery, 0–5 V at the pin (shown as 0–30 V) |
 | A5 | IN | Speed encoder (EC11) button C |
 | A6 | IN | Page / Declog encoder SW, + 10 kΩ A6 → 5V |
-| A7 | IN | Real ABS ECU lamp output, + 10 kΩ A7 → GND |
+| A7 | IN | ABS negative switch / ECU lamp output to GND, + 10 kΩ A7 → 5V (max 5 V) |
 | 5V / GND | – | Both encoders' VCC / GND; GND shared with the ESP32 |
 
 ## ESP32 (`AbsTester28`)
@@ -124,16 +124,16 @@ USB serial commands (115200, newline): `MODE,ABS|SCAN|SNIFF|BRIDGE|SIM`, `BAUD,A
 `TXP,<slot>,<id>,<hex>,<ms>` / `TXP,<slot>,OFF`, `FILT,<id>,<mask>` / `FILT,OFF`, `CLRT`,
 `SIMV,<pid>,<hex>`, `SIMDTC,P0113,...`, `HISTCLR`. IDs: 1–3 hex digits = 11-bit, 4–8 = 29-bit.
 
-**LCD page 4 (CAN), with the encoder (CanScreen.h).** The Nano's page / Declog encoder has four
-pages (press, turn to 4, double tap). Page 4 runs none of the Nano's signals; the encoder drives the
+**LCD page 4 (CAN), with the encoder (CanScreen.h).** The Nano's page / Declog encoder opens it
+from the main menu (**Diagnostic**, press). Page 4 runs none of the Nano's signals; the encoder drives the
 CAN screen instead:
 
 | On page 4 | Turn | Press | Hold (600 ms) | Double tap |
 |---|---|---|---|---|
-| Tabs | pick ABS / OBD / BUS / SIM / LOG | open the tab | (nothing) | pick another page |
-| Menu | move | run the item | back to the tabs | pick another page |
-| Value (MAKE, RATE, ...) | change | set | back | |
-| List (items with >) | scroll | BUS IDS: filter that ID | back | |
+| Tabs | pick ABS / OBD / BUS / SIM / LOG | open the tab | (nothing) | main menu |
+| Menu | move | run the item | back to the tabs | main menu |
+| Value (MAKE, RATE, ...) | change | set | back | main menu |
+| List (items with >) | scroll | BUS IDS: filter that ID | back | main menu |
 
 Opening ABS, OBD or BUS switches the CAN mode (ABS reader, OBD scan, SNIFF). CLEAR items and
 starting the simulator ask first: press again within 4 s. The screen:

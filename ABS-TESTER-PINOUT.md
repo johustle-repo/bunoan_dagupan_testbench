@@ -3,6 +3,8 @@
 Nano sender `arduino-nano/NanoAbsTester` + ESP32 2.8" screen `esp32-abs-tester-28/AbsTester28`
 (with the CAN ABS fault-code reader, `CanAbs.h`, on an SN65HVD230 transceiver).
 
+Schematic: `ABS/abs-tester-can/ABS_Tester_Nano_ESP32_schematic_RevJ.pdf`
+
 ## Arduino Nano (`NanoAbsTester`)
 
 | Pin | Dir | Connection |
@@ -19,7 +21,7 @@ Nano sender `arduino-nano/NanoAbsTester` + ESP32 2.8" screen `esp32-abs-tester-2
 | D10 | OUT | Front wheel speed generator, 0–1500 Hz → testbench / ABS ECU |
 | D11 | OUT | Front generator ÷ 15 (D10 ÷ 15, 0–100 Hz) |
 | D12 | IN | Page / Declog encoder DT (B) |
-| D13 | OUT | ABS LED, through a resistor to GND |
+| D13 | OUT | ABS LED, active low: 5V → resistor → LED → D13 |
 | A0 | IN | Speed encoder (EC11) A |
 | A1 | IN | Speed encoder (EC11) B |
 | A2 | IN | Page / Declog encoder CLK (A) |
@@ -27,7 +29,7 @@ Nano sender `arduino-nano/NanoAbsTester` + ESP32 2.8" screen `esp32-abs-tester-2
 | A4 | IN | Battery, 0–5 V at the pin (shown as 0–30 V) |
 | A5 | IN | Speed encoder (EC11) button C |
 | A6 | IN | Page / Declog encoder SW, + 10 kΩ A6 → 5V |
-| A7 | IN | Real ABS ECU lamp output, + 10 kΩ A7 → GND |
+| A7 | IN | ABS negative switch / ECU lamp output to GND, + 10 kΩ A7 → 5V (max 5 V) |
 | 5V / GND | – | Both encoders' VCC / GND; GND shared with the ESP32 |
 
 ## ESP32 (`AbsTester28`)

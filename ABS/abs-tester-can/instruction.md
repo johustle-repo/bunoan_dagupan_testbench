@@ -122,16 +122,17 @@ For example, `PRESS ok  HOLD back`.
 
 ## 5. Open page 4
 
-1. **Press once.** The bottom of the screen shows **SELECT** in yellow.
-2. **Turn** the knob until it shows **4** (the name **CAN** shows at the right).
-3. **Press twice quickly** (double tap).
+After the logo the screen shows the **MAIN MENU**.
 
-The bottom of the screen now shows **LOCKED 4/4** and **CAN**.
+1. **Turn** the knob until **Diagnostic** is highlighted.
+2. **Press once** to open it.
+
+The bottom of the screen now shows **2x = MENU** and **CAN**.
 
 **To leave page 4:**
-1. **Press twice quickly.** SELECT shows.
-2. **Turn** to the page you want.
-3. **Press twice quickly** again.
+1. **Press twice quickly.** The main menu comes back.
+2. **Turn** to the one you want.
+3. **Press once** to open it.
 
 ---
 
@@ -147,7 +148,7 @@ The bottom of the screen now shows **LOCKED 4/4** and **CAN**.
 |  MAKE   Any  |                                  |
 |  ...         |                                  |
 |  help hint   |                                  |
-|  LOCKED 4/4                               CAN   |
+|  2x = MENU                                CAN   |
 +-------------------------------------------------+
 ```
 
@@ -286,7 +287,7 @@ The **LOG** tab keeps a record of your work, even after the tester is turned off
 | **FIND** finds nothing | 1. Check the ignition is ON. 2. Set **MAKE** to **Any** and try again. 3. Try the **OBD** tab: if that works, this car's ABS module may not be supported. |
 | Nothing answers at all | CANH and CANL may be swapped: swap them and try again. On the bench: check the 12 V and ignition wires to the module. |
 | Message: *"find the module first"* | Run **FIND** before **READ** or **CLEAR**. |
-| The knob does nothing | The screen may be on **SELECT** (yellow at the bottom). Press once to cancel. |
+| The knob does nothing | On page 4, hold the knob to go back a step. In the main menu, check that the bottom line says **Turn = select**; if it says **NO LINK**, check the Nano. |
 | The knob turns the wrong way | See [section 14](#14-if-the-knob-turns-the-wrong-way). |
 | A code comes back after clearing | The fault is still there. Repair it, then clear again. |
 | The phone can't open 192.168.4.1 | Make sure the phone is still on **Techroniks ABS Tester** Wi-Fi. Turn off mobile data, then try again. |
