@@ -1,0 +1,504 @@
+<svg width="297mm" height="210mm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2160 1527"><rect x="0" y="0" width="2160" height="1527" fill="#fff" stroke="none" stroke-width="0"></rect>
+<rect x="20" y="20" width="2120" height="1487" fill="none" stroke="#111" stroke-width="2.6"></rect>
+<rect x="1421" y="1384" width="719" height="123" fill="#fff" stroke="#111" stroke-width="2"></rect>
+<line x1="1421" y1="1436" x2="2140" y2="1436" stroke="#111" stroke-width="1.3"></line>
+<line x1="1421" y1="1472" x2="2140" y2="1472" stroke="#111" stroke-width="1.3"></line>
+<line x1="1709" y1="1436" x2="1709" y2="1507" stroke="#111" stroke-width="1.3"></line>
+<line x1="1925" y1="1436" x2="1925" y2="1507" stroke="#111" stroke-width="1.3"></line>
+<text x="1431" y="1400" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="10" font-weight="normal" fill="#777">TITLE</text>
+<text x="1431" y="1424" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17.5" font-weight="bold" fill="#111">PROJECT 3-TESTBENCH v2 Nano — Wheel Speed Interface</text>
+<text x="1429" y="1448" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="9.5" font-weight="normal" fill="#777">SIZE</text>
+<text x="1429" y="1466" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="normal" fill="#111">A4 landscape</text>
+<text x="1717" y="1448" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="9.5" font-weight="normal" fill="#777">REV</text>
+<text x="1717" y="1466" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="normal" fill="#111">J</text>
+<text x="1933" y="1448" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="9.5" font-weight="normal" fill="#777">DATE</text>
+<text x="1933" y="1466" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="normal" fill="#111">2026-12-30</text>
+<text x="1429" y="1484" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="9.5" font-weight="normal" fill="#777">SHEET</text>
+<text x="1429" y="1502" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="normal" fill="#111">1 of 2 — schematic</text>
+<text x="1717" y="1484" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="9.5" font-weight="normal" fill="#777">DRAWN BY</text>
+<text x="1717" y="1502" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="normal" fill="#111"></text>
+<text x="1933" y="1484" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="9.5" font-weight="normal" fill="#777">CHECKED</text>
+<text x="1933" y="1502" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="normal" fill="#111"></text>
+<rect x="870" y="118" width="420" height="1176" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<text x="1080" y="60" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="24" font-weight="bold" fill="#111">U1  ARDUINO NANO</text>
+<text x="1080" y="88" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="normal" fill="#9b1c1f">top view, real pin order · USB connector at the bottom</text>
+<rect x="1030" y="1278" width="100" height="34" fill="#ddd" stroke="#666" stroke-width="2.6"></rect>
+<text x="1080" y="1301" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="bold" fill="#333">USB</text>
+<text x="90" y="60" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#555">LEFT SIDE OF THE NANO (pins 1–15)</text>
+<text x="2070" y="60" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#555">RIGHT SIDE OF THE NANO (pins 30–16)</text>
+<rect x="90" y="78" width="30" height="18" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="130" y="93" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#333">= connector pin for outside wires</text>
+<line x1="417" y1="79" x2="433" y2="95" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="417" y1="95" x2="433" y2="79" stroke="#2850c8" stroke-width="2.4"></line>
+<text x="442" y="93" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#333">= not connected</text>
+<line x1="870" y1="160" x2="824" y2="160" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="153" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">1</text>
+<text x="882" y="167" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D1/TX</text>
+<line x1="870" y1="238" x2="824" y2="238" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="231" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">2</text>
+<text x="882" y="245" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D0/RX</text>
+<line x1="870" y1="316" x2="824" y2="316" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="309" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">3</text>
+<text x="882" y="323" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">RST</text>
+<line x1="870" y1="394" x2="824" y2="394" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="387" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">4</text>
+<text x="882" y="401" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">GND</text>
+<line x1="870" y1="472" x2="824" y2="472" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="465" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">5</text>
+<text x="882" y="479" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D2</text>
+<line x1="870" y1="550" x2="824" y2="550" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="543" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">6</text>
+<text x="882" y="557" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D3</text>
+<line x1="870" y1="628" x2="824" y2="628" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="621" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">7</text>
+<text x="882" y="635" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D4</text>
+<line x1="870" y1="706" x2="824" y2="706" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="699" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">8</text>
+<text x="882" y="713" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D5</text>
+<line x1="870" y1="784" x2="824" y2="784" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="777" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">9</text>
+<text x="882" y="791" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D6</text>
+<line x1="870" y1="862" x2="824" y2="862" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="855" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">10</text>
+<text x="882" y="869" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D7</text>
+<line x1="870" y1="940" x2="824" y2="940" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="933" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">11</text>
+<text x="882" y="947" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D8</text>
+<line x1="870" y1="1018" x2="824" y2="1018" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="1011" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">12</text>
+<text x="882" y="1025" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D9</text>
+<line x1="870" y1="1096" x2="824" y2="1096" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="1089" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">13</text>
+<text x="882" y="1103" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D10</text>
+<line x1="870" y1="1174" x2="824" y2="1174" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="1167" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">14</text>
+<text x="882" y="1181" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D11</text>
+<line x1="870" y1="1252" x2="824" y2="1252" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="863" y="1245" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">15</text>
+<text x="882" y="1259" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D12</text>
+<line x1="1290" y1="160" x2="1336" y2="160" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="153" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">30</text>
+<text x="1278" y="167" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">VIN</text>
+<line x1="1290" y1="238" x2="1336" y2="238" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="231" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">29</text>
+<text x="1278" y="245" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">GND</text>
+<line x1="1290" y1="316" x2="1336" y2="316" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="309" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">28</text>
+<text x="1278" y="323" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">RST</text>
+<line x1="1290" y1="394" x2="1336" y2="394" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="387" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">27</text>
+<text x="1278" y="401" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">5V</text>
+<line x1="1290" y1="472" x2="1336" y2="472" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="465" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">26</text>
+<text x="1278" y="479" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A7</text>
+<line x1="1290" y1="550" x2="1336" y2="550" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="543" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">25</text>
+<text x="1278" y="557" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A6</text>
+<line x1="1290" y1="628" x2="1336" y2="628" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="621" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">24</text>
+<text x="1278" y="635" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A5</text>
+<line x1="1290" y1="706" x2="1336" y2="706" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="699" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">23</text>
+<text x="1278" y="713" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A4</text>
+<line x1="1290" y1="784" x2="1336" y2="784" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="777" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">22</text>
+<text x="1278" y="791" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A3</text>
+<line x1="1290" y1="862" x2="1336" y2="862" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="855" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">21</text>
+<text x="1278" y="869" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A2</text>
+<line x1="1290" y1="940" x2="1336" y2="940" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="933" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">20</text>
+<text x="1278" y="947" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A1</text>
+<line x1="1290" y1="1018" x2="1336" y2="1018" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="1011" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">19</text>
+<text x="1278" y="1025" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">A0</text>
+<line x1="1290" y1="1096" x2="1336" y2="1096" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="1089" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">18</text>
+<text x="1278" y="1103" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">AREF</text>
+<line x1="1290" y1="1174" x2="1336" y2="1174" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="1167" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">17</text>
+<text x="1278" y="1181" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">3V3</text>
+<line x1="1290" y1="1252" x2="1336" y2="1252" stroke="#9b1c1f" stroke-width="2.8"></line>
+<text x="1297" y="1245" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">16</text>
+<text x="1278" y="1259" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="20" font-weight="bold" fill="#111">D13</text>
+<line x1="816" y1="152" x2="832" y2="168" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="816" y1="168" x2="832" y2="152" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="816" y1="230" x2="832" y2="246" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="816" y1="246" x2="832" y2="230" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="816" y1="308" x2="832" y2="324" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="816" y1="324" x2="832" y2="308" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="824" y1="394" x2="790" y2="394" stroke="#111" stroke-width="2.8"></line>
+<line x1="790" y1="394" x2="790" y2="402" stroke="#111" stroke-width="2.8"></line>
+<line x1="776" y1="402" x2="804" y2="402" stroke="#111" stroke-width="2.8"></line>
+<line x1="781" y1="408" x2="799" y2="408" stroke="#111" stroke-width="2.8"></line>
+<line x1="786" y1="414" x2="794" y2="414" stroke="#111" stroke-width="2.8"></line>
+<line x1="824" y1="472" x2="320" y2="472" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="90" y="453" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="127" y="478" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-1</text>
+<rect x="164" y="453" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="242" y="478" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">WSS_F_IN</text>
+<text x="765" y="464" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">WSS_F_IN</text>
+<line x1="824" y1="550" x2="320" y2="550" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="90" y="531" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="127" y="556" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-2</text>
+<rect x="164" y="531" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="242" y="556" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">WSS_R_IN</text>
+<text x="765" y="542" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">WSS_R_IN</text>
+<line x1="824" y1="628" x2="680" y2="628" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="620" y="617" width="60" height="22" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<text x="650" y="610" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="bold" fill="#9b1c1f">R6  220Ω</text>
+<line x1="620" y1="628" x2="560" y2="628" stroke="#1a7f4b" stroke-width="2.8"></line>
+<polygon points="560,613 560,643 532,628" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.4"></polygon>
+<line x1="532" y1="612" x2="532" y2="644" stroke="#7a1518" stroke-width="3"></line>
+<text x="568" y="646" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">A</text>
+<text x="520" y="646" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">K</text>
+<line x1="554" y1="610" x2="546" y2="600" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="600" x2="553" y2="602" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="600" x2="546" y2="607" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="544" y1="610" x2="536" y2="600" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="600" x2="543" y2="602" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="600" x2="536" y2="607" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="532" y1="628" x2="485" y2="628" stroke="#111" stroke-width="2.8"></line>
+<line x1="485" y1="628" x2="485" y2="636" stroke="#111" stroke-width="2.8"></line>
+<line x1="471" y1="636" x2="499" y2="636" stroke="#111" stroke-width="2.8"></line>
+<line x1="476" y1="642" x2="494" y2="642" stroke="#111" stroke-width="2.8"></line>
+<line x1="481" y1="648" x2="489" y2="648" stroke="#111" stroke-width="2.8"></line>
+<text x="455" y="626" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#111">LED6</text>
+<text x="455" y="646" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#9b1c1f">ERROR</text>
+<text x="765" y="620" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">ERR_LED</text>
+<circle cx="370" cy="472" r="4.5" fill="#1a7f4b" stroke="#1a7f4b" stroke-width="2.2"></circle>
+<line x1="370" y1="472" x2="370" y2="448" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="360" y="408" width="20" height="40" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<line x1="370" y1="408" x2="370" y2="386" stroke="#1a7f4b" stroke-width="2.8"></line>
+<text x="390" y="426" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16.5" font-weight="bold" fill="#111">R7</text>
+<text x="390" y="445" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#9b1c1f">optional</text>
+<circle cx="470" cy="550" r="4.5" fill="#1a7f4b" stroke="#1a7f4b" stroke-width="2.2"></circle>
+<line x1="470" y1="550" x2="470" y2="481" stroke="#1a7f4b" stroke-width="2.8"></line>
+<path d="M470,481 A9,9 0 0 0 470,463" fill="none" stroke="#1a7f4b" stroke-width="2.8"></path>
+<line x1="470" y1="463" x2="470" y2="448" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="460" y="408" width="20" height="40" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<line x1="470" y1="408" x2="470" y2="386" stroke="#1a7f4b" stroke-width="2.8"></line>
+<text x="490" y="426" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16.5" font-weight="bold" fill="#111">R8</text>
+<text x="490" y="445" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#9b1c1f">optional</text>
+<line x1="370" y1="386" x2="470" y2="386" stroke="#1a7f4b" stroke-width="2.8"></line>
+<circle cx="420" cy="386" r="4.5" fill="#1a7f4b" stroke="#1a7f4b" stroke-width="2.2"></circle>
+<line x1="420" y1="386" x2="420" y2="302" stroke="#1a7f4b" stroke-width="2.8"></line>
+<text x="432" y="376" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">PULL</text>
+<line x1="345" y1="282" x2="280" y2="282" stroke="#111" stroke-width="2.8"></line>
+<line x1="280" y1="282" x2="280" y2="290" stroke="#111" stroke-width="2.8"></line>
+<line x1="266" y1="290" x2="294" y2="290" stroke="#111" stroke-width="2.8"></line>
+<line x1="271" y1="296" x2="289" y2="296" stroke="#111" stroke-width="2.8"></line>
+<line x1="276" y1="302" x2="284" y2="302" stroke="#111" stroke-width="2.8"></line>
+<line x1="495" y1="282" x2="560" y2="282" stroke="#d96b00" stroke-width="2.8"></line>
+<line x1="560" y1="282" x2="560" y2="268" stroke="#d96b00" stroke-width="2.8"></line>
+<line x1="547" y1="268" x2="573" y2="268" stroke="#d96b00" stroke-width="2.8"></line>
+<text x="560" y="262" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#d96b00">+5V</text>
+<rect x="315" y="260" width="210" height="44" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<circle cx="345" cy="282" r="8" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<text x="359" y="276" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" font-weight="bold" fill="#9b1c1f">1</text>
+<circle cx="420" cy="282" r="8" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<text x="434" y="276" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" font-weight="bold" fill="#9b1c1f">2</text>
+<circle cx="495" cy="282" r="8" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<text x="509" y="276" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" font-weight="bold" fill="#9b1c1f">3</text>
+<text x="315" y="220" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="18" font-weight="bold" fill="#111">JP1</text>
+<text x="358" y="220" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15.5" font-weight="bold" fill="#9b1c1f">SENSOR SELECT (jumper)</text>
+<text x="315" y="244" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#9b1c1f">OPTIONAL: leave R7, R8 and JP1 empty</text>
+<text x="600" y="276" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="normal" fill="#111">Only for a long Hall sensor wire:</text>
+<text x="600" y="298" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="normal" fill="#111">fit R7, R8 and jumper 2-3 (+5V)</text>
+<line x1="824" y1="706" x2="320" y2="706" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="90" y="687" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="127" y="712" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-3</text>
+<rect x="164" y="687" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="242" y="712" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">BRK_SW</text>
+<text x="765" y="698" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">BRK_SW</text>
+<circle cx="370" cy="706" r="4.5" fill="#1a7f4b" stroke="#1a7f4b" stroke-width="2.2"></circle>
+<line x1="370" y1="706" x2="370" y2="716" stroke="#1a7f4b" stroke-width="2.8"></line>
+<circle cx="370" cy="720" r="4" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<circle cx="370" cy="746" r="4" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<line x1="380" y1="717" x2="380" y2="749" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="380" y1="733" x2="391" y2="733" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="391" y1="725" x2="391" y2="741" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="370" y1="750" x2="370" y2="754" stroke="#111" stroke-width="2.8"></line>
+<line x1="370" y1="752" x2="370" y2="760" stroke="#111" stroke-width="2.8"></line>
+<line x1="356" y1="760" x2="384" y2="760" stroke="#111" stroke-width="2.8"></line>
+<line x1="361" y1="766" x2="379" y2="766" stroke="#111" stroke-width="2.8"></line>
+<line x1="366" y1="772" x2="374" y2="772" stroke="#111" stroke-width="2.8"></line>
+<text x="402" y="733" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16.5" font-weight="bold" fill="#111">SW1</text>
+<text x="402" y="751" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" font-weight="normal" fill="#9b1c1f">brake</text>
+<text x="361" y="725" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" font-weight="normal" fill="#9b1c1f">1</text>
+<text x="361" y="751" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" font-weight="normal" fill="#9b1c1f">2</text>
+<line x1="824" y1="784" x2="680" y2="784" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="620" y="773" width="60" height="22" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<text x="650" y="766" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="bold" fill="#9b1c1f">R3  220Ω</text>
+<line x1="620" y1="784" x2="560" y2="784" stroke="#1a7f4b" stroke-width="2.8"></line>
+<polygon points="560,769 560,799 532,784" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.4"></polygon>
+<line x1="532" y1="768" x2="532" y2="800" stroke="#7a1518" stroke-width="3"></line>
+<text x="568" y="802" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">A</text>
+<text x="520" y="802" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">K</text>
+<line x1="554" y1="766" x2="546" y2="756" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="756" x2="553" y2="758" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="756" x2="546" y2="763" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="544" y1="766" x2="536" y2="756" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="756" x2="543" y2="758" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="756" x2="536" y2="763" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="532" y1="784" x2="485" y2="784" stroke="#111" stroke-width="2.8"></line>
+<line x1="485" y1="784" x2="485" y2="792" stroke="#111" stroke-width="2.8"></line>
+<line x1="471" y1="792" x2="499" y2="792" stroke="#111" stroke-width="2.8"></line>
+<line x1="476" y1="798" x2="494" y2="798" stroke="#111" stroke-width="2.8"></line>
+<line x1="481" y1="804" x2="489" y2="804" stroke="#111" stroke-width="2.8"></line>
+<text x="455" y="782" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#111">LED3</text>
+<text x="455" y="802" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#9b1c1f">EVENT HOLD</text>
+<text x="765" y="776" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">EVT_HOLD</text>
+<line x1="824" y1="862" x2="680" y2="862" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="620" y="851" width="60" height="22" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<text x="650" y="844" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="bold" fill="#9b1c1f">R4  220Ω</text>
+<line x1="620" y1="862" x2="560" y2="862" stroke="#1a7f4b" stroke-width="2.8"></line>
+<polygon points="560,847 560,877 532,862" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.4"></polygon>
+<line x1="532" y1="846" x2="532" y2="878" stroke="#7a1518" stroke-width="3"></line>
+<text x="568" y="880" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">A</text>
+<text x="520" y="880" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">K</text>
+<line x1="554" y1="844" x2="546" y2="834" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="834" x2="553" y2="836" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="834" x2="546" y2="841" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="544" y1="844" x2="536" y2="834" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="834" x2="543" y2="836" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="834" x2="536" y2="841" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="532" y1="862" x2="485" y2="862" stroke="#111" stroke-width="2.8"></line>
+<line x1="485" y1="862" x2="485" y2="870" stroke="#111" stroke-width="2.8"></line>
+<line x1="471" y1="870" x2="499" y2="870" stroke="#111" stroke-width="2.8"></line>
+<line x1="476" y1="876" x2="494" y2="876" stroke="#111" stroke-width="2.8"></line>
+<line x1="481" y1="882" x2="489" y2="882" stroke="#111" stroke-width="2.8"></line>
+<text x="455" y="860" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#111">LED4</text>
+<text x="455" y="880" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#9b1c1f">EVENT PULSE</text>
+<text x="765" y="854" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">EVT_PULSE</text>
+<text x="765" y="932" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">ARM3_SW</text>
+<text x="765" y="1010" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">ARM4_SW</text>
+<rect x="300" y="906" width="220" height="146" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<line x1="824" y1="940" x2="550" y2="940" stroke="#1a7f4b" stroke-width="2.8"></line>
+<line x1="550" y1="940" x2="484" y2="940" stroke="#9b1c1f" stroke-width="2.8"></line>
+<line x1="300" y1="940" x2="346" y2="940" stroke="#9b1c1f" stroke-width="2.8"></line>
+<circle cx="350" cy="940" r="4.5" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<circle cx="480" cy="940" r="4.5" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<line x1="354" y1="938" x2="470" y2="920" stroke="#7a1518" stroke-width="3"></line>
+<text x="526" y="933" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">1</text>
+<text x="294" y="933" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">4</text>
+<text x="415" y="962" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="bold" fill="#111">ARM3</text>
+<line x1="300" y1="940" x2="250" y2="940" stroke="#111" stroke-width="2.8"></line>
+<line x1="824" y1="1018" x2="550" y2="1018" stroke="#1a7f4b" stroke-width="2.8"></line>
+<line x1="550" y1="1018" x2="484" y2="1018" stroke="#9b1c1f" stroke-width="2.8"></line>
+<line x1="300" y1="1018" x2="346" y2="1018" stroke="#9b1c1f" stroke-width="2.8"></line>
+<circle cx="350" cy="1018" r="4.5" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<circle cx="480" cy="1018" r="4.5" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<line x1="354" y1="1016" x2="470" y2="998" stroke="#7a1518" stroke-width="3"></line>
+<text x="526" y="1011" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">2</text>
+<text x="294" y="1011" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#9b1c1f">3</text>
+<text x="415" y="1040" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="bold" fill="#111">ARM4</text>
+<line x1="300" y1="1018" x2="250" y2="1018" stroke="#111" stroke-width="2.8"></line>
+<line x1="250" y1="940" x2="250" y2="1018" stroke="#111" stroke-width="2.8"></line>
+<line x1="250" y1="1018" x2="250" y2="1038" stroke="#111" stroke-width="2.8"></line>
+<line x1="250" y1="1038" x2="250" y2="1046" stroke="#111" stroke-width="2.8"></line>
+<line x1="236" y1="1046" x2="264" y2="1046" stroke="#111" stroke-width="2.8"></line>
+<line x1="241" y1="1052" x2="259" y2="1052" stroke="#111" stroke-width="2.8"></line>
+<line x1="246" y1="1058" x2="254" y2="1058" stroke="#111" stroke-width="2.8"></line>
+<text x="300" y="1076" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#111">SW4</text>
+<text x="354" y="1076" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="bold" fill="#9b1c1f">2-POSITION DIP SWITCH</text>
+<text x="300" y="1096" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#9b1c1f">ON = OK  ·  OFF = ERROR</text>
+<line x1="824" y1="1174" x2="320" y2="1174" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="90" y="1155" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="127" y="1180" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-4</text>
+<rect x="164" y="1155" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="242" y="1180" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">EVT_PULSE_3</text>
+<text x="765" y="1166" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">EVT_PULSE_3</text>
+<line x1="824" y1="1252" x2="320" y2="1252" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="90" y="1233" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="127" y="1258" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-5</text>
+<rect x="164" y="1233" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="242" y="1258" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">ABS / LOCK</text>
+<text x="765" y="1244" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">LOCK_OUT</text>
+<circle cx="700" cy="1252" r="4.5" fill="#1a7f4b" stroke="#1a7f4b" stroke-width="2.2"></circle>
+<line x1="700" y1="1252" x2="700" y2="1312" stroke="#1a7f4b" stroke-width="2.8"></line>
+<line x1="700" y1="1312" x2="680" y2="1312" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="620" y="1301" width="60" height="22" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<text x="650" y="1294" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="bold" fill="#9b1c1f">R5  220Ω</text>
+<line x1="620" y1="1312" x2="560" y2="1312" stroke="#1a7f4b" stroke-width="2.8"></line>
+<polygon points="560,1297 560,1327 532,1312" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.4"></polygon>
+<line x1="532" y1="1296" x2="532" y2="1328" stroke="#7a1518" stroke-width="3"></line>
+<text x="568" y="1330" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">A</text>
+<text x="520" y="1330" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">K</text>
+<line x1="554" y1="1294" x2="546" y2="1284" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="1284" x2="553" y2="1286" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="546" y1="1284" x2="546" y2="1291" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="544" y1="1294" x2="536" y2="1284" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="1284" x2="543" y2="1286" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="536" y1="1284" x2="536" y2="1291" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="532" y1="1312" x2="485" y2="1312" stroke="#111" stroke-width="2.8"></line>
+<line x1="485" y1="1312" x2="485" y2="1320" stroke="#111" stroke-width="2.8"></line>
+<line x1="471" y1="1320" x2="499" y2="1320" stroke="#111" stroke-width="2.8"></line>
+<line x1="476" y1="1326" x2="494" y2="1326" stroke="#111" stroke-width="2.8"></line>
+<line x1="481" y1="1332" x2="489" y2="1332" stroke="#111" stroke-width="2.8"></line>
+<text x="455" y="1310" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#111">LED5</text>
+<text x="455" y="1330" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#9b1c1f">LOCK / ABS</text>
+<line x1="1328" y1="152" x2="1344" y2="168" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="168" x2="1344" y2="152" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="308" x2="1344" y2="324" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="324" x2="1344" y2="308" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="464" x2="1344" y2="480" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="480" x2="1344" y2="464" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="542" x2="1344" y2="558" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="558" x2="1344" y2="542" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="1088" x2="1344" y2="1104" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="1104" x2="1344" y2="1088" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="1166" x2="1344" y2="1182" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1328" y1="1182" x2="1344" y2="1166" stroke="#2850c8" stroke-width="2.4"></line>
+<line x1="1336" y1="238" x2="1370" y2="238" stroke="#111" stroke-width="2.8"></line>
+<line x1="1370" y1="238" x2="1370" y2="246" stroke="#111" stroke-width="2.8"></line>
+<line x1="1356" y1="246" x2="1384" y2="246" stroke="#111" stroke-width="2.8"></line>
+<line x1="1361" y1="252" x2="1379" y2="252" stroke="#111" stroke-width="2.8"></line>
+<line x1="1366" y1="258" x2="1374" y2="258" stroke="#111" stroke-width="2.8"></line>
+<line x1="1336" y1="394" x2="1370" y2="394" stroke="#d96b00" stroke-width="2.8"></line>
+<line x1="1370" y1="394" x2="1370" y2="380" stroke="#d96b00" stroke-width="2.8"></line>
+<line x1="1357" y1="380" x2="1383" y2="380" stroke="#d96b00" stroke-width="2.8"></line>
+<text x="1370" y="374" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#d96b00">+5V</text>
+<line x1="1336" y1="628" x2="1840" y2="628" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="1840" y="609" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1877" y="634" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J2-3</text>
+<rect x="1914" y="609" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1992" y="634" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">OLED SCL</text>
+<text x="1395" y="620" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">OLED_SCL</text>
+<line x1="1336" y1="706" x2="1840" y2="706" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="1840" y="687" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1877" y="712" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J2-4</text>
+<rect x="1914" y="687" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1992" y="712" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">OLED SDA</text>
+<text x="1395" y="698" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">OLED_SDA</text>
+<line x1="1336" y1="784" x2="1480" y2="784" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="1480" y="773" width="60" height="22" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<text x="1510" y="766" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="bold" fill="#9b1c1f">R2  220Ω</text>
+<line x1="1540" y1="784" x2="1600" y2="784" stroke="#1a7f4b" stroke-width="2.8"></line>
+<polygon points="1600,769 1600,799 1628,784" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.4"></polygon>
+<line x1="1628" y1="768" x2="1628" y2="800" stroke="#7a1518" stroke-width="3"></line>
+<text x="1592" y="802" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">A</text>
+<text x="1640" y="802" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">K</text>
+<line x1="1606" y1="766" x2="1614" y2="756" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1614" y1="756" x2="1607" y2="758" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1614" y1="756" x2="1614" y2="763" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1616" y1="766" x2="1624" y2="756" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1624" y1="756" x2="1617" y2="758" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1624" y1="756" x2="1624" y2="763" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1628" y1="784" x2="1675" y2="784" stroke="#111" stroke-width="2.8"></line>
+<line x1="1675" y1="784" x2="1675" y2="792" stroke="#111" stroke-width="2.8"></line>
+<line x1="1661" y1="792" x2="1689" y2="792" stroke="#111" stroke-width="2.8"></line>
+<line x1="1666" y1="798" x2="1684" y2="798" stroke="#111" stroke-width="2.8"></line>
+<line x1="1671" y1="804" x2="1679" y2="804" stroke="#111" stroke-width="2.8"></line>
+<text x="1705" y="782" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#111">LED2</text>
+<text x="1705" y="802" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#9b1c1f">ARM2 OK</text>
+<text x="1395" y="776" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">ARM2_LED</text>
+<line x1="1336" y1="862" x2="1480" y2="862" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="1480" y="851" width="60" height="22" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.6"></rect>
+<text x="1510" y="844" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14.5" font-weight="bold" fill="#9b1c1f">R1  220Ω</text>
+<line x1="1540" y1="862" x2="1600" y2="862" stroke="#1a7f4b" stroke-width="2.8"></line>
+<polygon points="1600,847 1600,877 1628,862" fill="#fdf6e3" stroke="#7a1518" stroke-width="2.4"></polygon>
+<line x1="1628" y1="846" x2="1628" y2="878" stroke="#7a1518" stroke-width="3"></line>
+<text x="1592" y="880" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">A</text>
+<text x="1640" y="880" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12.5" font-weight="bold" fill="#9b1c1f">K</text>
+<line x1="1606" y1="844" x2="1614" y2="834" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1614" y1="834" x2="1607" y2="836" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1614" y1="834" x2="1614" y2="841" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1616" y1="844" x2="1624" y2="834" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1624" y1="834" x2="1617" y2="836" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1624" y1="834" x2="1624" y2="841" stroke="#7a1518" stroke-width="1.8"></line>
+<line x1="1628" y1="862" x2="1675" y2="862" stroke="#111" stroke-width="2.8"></line>
+<line x1="1675" y1="862" x2="1675" y2="870" stroke="#111" stroke-width="2.8"></line>
+<line x1="1661" y1="870" x2="1689" y2="870" stroke="#111" stroke-width="2.8"></line>
+<line x1="1666" y1="876" x2="1684" y2="876" stroke="#111" stroke-width="2.8"></line>
+<line x1="1671" y1="882" x2="1679" y2="882" stroke="#111" stroke-width="2.8"></line>
+<text x="1705" y="860" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#111">LED1</text>
+<text x="1705" y="880" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="normal" fill="#9b1c1f">ARM1 OK</text>
+<text x="1395" y="854" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">ARM1_LED</text>
+<line x1="1336" y1="940" x2="1840" y2="940" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="1840" y="921" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1877" y="946" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-7</text>
+<rect x="1914" y="921" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1992" y="946" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">ARM2_SW</text>
+<text x="1395" y="932" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">ARM2_SW</text>
+<circle cx="1590" cy="940" r="4.5" fill="#1a7f4b" stroke="#1a7f4b" stroke-width="2.2"></circle>
+<line x1="1590" y1="940" x2="1590" y2="950" stroke="#1a7f4b" stroke-width="2.8"></line>
+<circle cx="1590" cy="954" r="4" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<circle cx="1590" cy="980" r="4" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<line x1="1600" y1="951" x2="1600" y2="983" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="1600" y1="967" x2="1611" y2="967" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="1611" y1="959" x2="1611" y2="975" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="1590" y1="984" x2="1590" y2="988" stroke="#111" stroke-width="2.8"></line>
+<line x1="1590" y1="986" x2="1590" y2="994" stroke="#111" stroke-width="2.8"></line>
+<line x1="1576" y1="994" x2="1604" y2="994" stroke="#111" stroke-width="2.8"></line>
+<line x1="1581" y1="1000" x2="1599" y2="1000" stroke="#111" stroke-width="2.8"></line>
+<line x1="1586" y1="1006" x2="1594" y2="1006" stroke="#111" stroke-width="2.8"></line>
+<text x="1622" y="967" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16.5" font-weight="bold" fill="#111">SW3</text>
+<text x="1622" y="985" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" font-weight="normal" fill="#9b1c1f">ARM2</text>
+<text x="1581" y="959" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" font-weight="normal" fill="#9b1c1f">1</text>
+<text x="1581" y="985" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" font-weight="normal" fill="#9b1c1f">2</text>
+<line x1="1336" y1="1018" x2="1840" y2="1018" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="1840" y="999" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1877" y="1024" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-6</text>
+<rect x="1914" y="999" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1992" y="1024" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">ARM1_SW</text>
+<text x="1395" y="1010" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">ARM1_SW</text>
+<circle cx="1590" cy="1018" r="4.5" fill="#1a7f4b" stroke="#1a7f4b" stroke-width="2.2"></circle>
+<line x1="1590" y1="1018" x2="1590" y2="1028" stroke="#1a7f4b" stroke-width="2.8"></line>
+<circle cx="1590" cy="1032" r="4" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<circle cx="1590" cy="1058" r="4" fill="#fff" stroke="#7a1518" stroke-width="2.2"></circle>
+<line x1="1600" y1="1029" x2="1600" y2="1061" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="1600" y1="1045" x2="1611" y2="1045" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="1611" y1="1037" x2="1611" y2="1053" stroke="#7a1518" stroke-width="2.8"></line>
+<line x1="1590" y1="1062" x2="1590" y2="1066" stroke="#111" stroke-width="2.8"></line>
+<line x1="1590" y1="1064" x2="1590" y2="1072" stroke="#111" stroke-width="2.8"></line>
+<line x1="1576" y1="1072" x2="1604" y2="1072" stroke="#111" stroke-width="2.8"></line>
+<line x1="1581" y1="1078" x2="1599" y2="1078" stroke="#111" stroke-width="2.8"></line>
+<line x1="1586" y1="1084" x2="1594" y2="1084" stroke="#111" stroke-width="2.8"></line>
+<text x="1622" y="1045" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16.5" font-weight="bold" fill="#111">SW2</text>
+<text x="1622" y="1063" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" font-weight="normal" fill="#9b1c1f">ARM1</text>
+<text x="1581" y="1037" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" font-weight="normal" fill="#9b1c1f">1</text>
+<text x="1581" y="1063" text-anchor="end" font-family="DejaVu Sans, Verdana, sans-serif" font-size="12" font-weight="normal" fill="#9b1c1f">2</text>
+<text x="90" y="1402" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="15" font-weight="bold" fill="#555">POWER PINS OF THE CONNECTORS</text>
+<rect x="90" y="1437" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="127" y="1462" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J1-8</text>
+<line x1="164" y1="1456" x2="210" y2="1456" stroke="#111" stroke-width="2.8"></line>
+<line x1="210" y1="1456" x2="210" y2="1464" stroke="#111" stroke-width="2.8"></line>
+<line x1="196" y1="1464" x2="224" y2="1464" stroke="#111" stroke-width="2.8"></line>
+<line x1="201" y1="1470" x2="219" y2="1470" stroke="#111" stroke-width="2.8"></line>
+<line x1="206" y1="1476" x2="214" y2="1476" stroke="#111" stroke-width="2.8"></line>
+<text x="232" y="1462" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#111">GND</text>
+<rect x="352" y="1437" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="389" y="1462" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J2-1</text>
+<line x1="426" y1="1456" x2="472" y2="1456" stroke="#111" stroke-width="2.8"></line>
+<line x1="472" y1="1456" x2="472" y2="1464" stroke="#111" stroke-width="2.8"></line>
+<line x1="458" y1="1464" x2="486" y2="1464" stroke="#111" stroke-width="2.8"></line>
+<line x1="463" y1="1470" x2="481" y2="1470" stroke="#111" stroke-width="2.8"></line>
+<line x1="468" y1="1476" x2="476" y2="1476" stroke="#111" stroke-width="2.8"></line>
+<text x="494" y="1462" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#111">GND</text>
+<rect x="614" y="1437" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="651" y="1462" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J2-2</text>
+<line x1="688" y1="1456" x2="734" y2="1456" stroke="#d96b00" stroke-width="2.8"></line>
+<line x1="734" y1="1456" x2="734" y2="1442" stroke="#d96b00" stroke-width="2.8"></line>
+<line x1="721" y1="1442" x2="747" y2="1442" stroke="#d96b00" stroke-width="2.8"></line>
+<text x="734" y="1436" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#d96b00">+5V</text>
+<line x1="824" y1="1096" x2="800" y2="1096" stroke="#1a7f4b" stroke-width="2.8"></line>
+<rect x="570" y="1077" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="607" y="1102" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J3-1</text>
+<rect x="644" y="1077" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="722" y="1102" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">WSS_F_OUT</text>
+<line x1="1336" y1="1252" x2="1840" y2="1252" stroke="#1a7f4b" stroke-width="2.8"></line>
+<text x="1405" y="1244" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13.5" font-weight="normal" fill="#1a7f4b">WSS_R_OUT</text>
+<text x="1350" y="1276" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" font-weight="normal" fill="#9b1c1f">D13 also drives the Nano onboard L LED</text>
+<rect x="1840" y="1233" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1877" y="1258" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J3-2</text>
+<rect x="1914" y="1233" width="156" height="38" fill="#eef3ff" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="1992" y="1258" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="16" font-weight="bold" fill="#111">WSS_R_OUT</text>
+<rect x="876" y="1437" width="74" height="38" fill="#2850c8" stroke="#2850c8" stroke-width="2.6"></rect>
+<text x="913" y="1462" text-anchor="middle" font-family="DejaVu Sans, Verdana, sans-serif" font-size="17" font-weight="bold" fill="#fff">J3-3</text>
+<line x1="950" y1="1456" x2="996" y2="1456" stroke="#111" stroke-width="2.8"></line>
+<line x1="996" y1="1456" x2="996" y2="1464" stroke="#111" stroke-width="2.8"></line>
+<line x1="982" y1="1464" x2="1010" y2="1464" stroke="#111" stroke-width="2.8"></line>
+<line x1="987" y1="1470" x2="1005" y2="1470" stroke="#111" stroke-width="2.8"></line>
+<line x1="992" y1="1476" x2="1000" y2="1476" stroke="#111" stroke-width="2.8"></line>
+<text x="1018" y="1462" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#111">GND</text><text x="420" y="1196" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#9b1c1f">same 3 bursts as D7, but 3 pulses each (was SPD_OUT)</text></svg>

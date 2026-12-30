@@ -2,7 +2,7 @@
 //
 // Reduced port of the Mega WSIM v2, which is kept unchanged as the reference:
 //   arduino-mega/WheelSpeedInterfaceModuleV2
-// Not in this version: TCS out, RPM out, rotary encoder, test generator,
+// Not in this version: speed output (front / 6), TCS out, RPM out, rotary encoder, test generator,
 // 4-digit display and speed relay.
 //
 // ARMING TABLE (drawing). 0 = closed to GND / OK, 1 = open / not OK.
@@ -18,9 +18,9 @@
 //    1    1   | 0                                | blinking
 //
 // Until both conditions are met, D6, D7, D10, D11, D12 and D13 stay off
-// and the brake switch does nothing. (D7 still gives its power-on pulse.)
+// and the brake switch does nothing. (D7 and D11 still give the power-on pulse.)
 //
-// POWER-ON SELF-DIAGNOSE, 2 s: 0.5 s delay, one 1 s pulse on D7, 0.5 s idle.
+// POWER-ON SELF-DIAGNOSE, 2 s: 0.5 s delay, one 1 s pulse on D7 / D11, 0.5 s idle.
 //
 // ---------------------------------------------------------------- PINOUT ----
 //   D2  IN   WSS front               INT0 (PD2)
@@ -30,9 +30,9 @@
 //                                    onboard L LED flickers with it)
 //   D4  OUT  Error LED               blinking = not armed, steady = armed
 //   D5  IN   Brake switch            INPUT_PULLUP, to GND = pressed
-//   D6  OUT  EVT_HOLD                5 s on a brake event; 1 s when LOCK latches
+//   D6  OUT  EVT_HOLD                5 s, 3 s after each brake press; 1 s at LOCK
 //   D7  OUT  EVT_PULSE               three 1 s bursts during D6; self-diagnose pulse
-//   D11 OUT  Front FREQ / 6          speed display output (PB3)
+//   D11 OUT  EVT_PULSE_3             same bursts as D7, 3 pulses each instead of 10
 //   D12 OUT  LOCK / ABS              latched HIGH until power-off or an ARM opens
 //   A4  I/O  1.3" OLED SDA          (SH1106 128x64, I2C 0x3C or 0x3D)
 //   A5  OUT  1.3" OLED SCL          OLED VCC -> 5V, GND -> GND
@@ -84,8 +84,9 @@ const bool     BRAKE_REQUIRES_DECEL = false;
 const float    DECEL_DROP_PCT    = 15.0;   // % below the peak
 const uint16_t DECEL_WINDOW_MS   = 300;    // multiple of SAMPLE_MS
 const uint16_t DECEL_CONFIRM_MS  = 500;    // drop must hold this long
-const int16_t  EVENT_MIN_KPH     = 10;     // no event below this speed
-const uint32_t D6_DELAY_MS       = 500;    // D6 turns on this long after the trigger
+const int16_t  EVENT_MIN_KPH     = 10;     // no sudden-drop event below this speed (brake: any speed)
+const uint32_t BRAKE_DELAY_MS    = 3000;   // D6 turns on this long after a brake press
+const uint32_t D6_DELAY_MS       = 500;    // same, after a sudden drop
 // 0.5 wait + 1 burst + 0.5 gap + 1 burst + 0.5 gap + 1 burst + 0.5 idle = 5 s
 const uint32_t D6_HOLD_MS        = 5000;
 const uint32_t D7_START_MS       = 500;
@@ -94,9 +95,7 @@ const uint32_t D7_BURST_MS       = 1000;
 const uint32_t D7_GAP_MS         = 500;
 const uint32_t D7_PULSE_PERIOD_MS = 100;   // 10 pulses/s
 const uint32_t D7_PULSE_HIGH_MS  = 50;
-
-// --- Speed output (D11) ----------------------------------------------------
-const uint8_t  DIV_SPEED_HALF    = 3;      // toggle every 3 edges = / 6
+const uint8_t  D11_PULSES        = 3;      // D11: pulses per burst, evenly spaced, 50 % duty
 
 // --- 1.3" OLED (I2C on A4 / A5) --------------------------------------------
 const bool     OLED_SH1106       = true;   // false for a module with an SSD1306 chip
@@ -106,7 +105,7 @@ const uint16_t OLED_UPDATE_MS    = 200;
 
 // ============================== PINS ========================================
 // The ISRs use the port registers directly: D2 PD2, D3 PD3, D10 PB2,
-// D11 PB3, D13 PB5.
+// D13 PB5.
 const uint8_t PIN_FRONT_IN  = 2;
 const uint8_t PIN_REAR_IN   = 3;
 const uint8_t PIN_FRONT_OUT = 10;          // WSS_F_OUT, 1:1 of D2 (Mega D8)
@@ -115,7 +114,7 @@ const uint8_t PIN_ERR_LED   = 4;
 const uint8_t PIN_BRAKE     = 5;
 const uint8_t PIN_D6_HOLD   = 6;
 const uint8_t PIN_D7_PULSE  = 7;
-const uint8_t PIN_DIV_SPEED = 11;
+const uint8_t PIN_D11_PULSE = 11;
 const uint8_t PIN_LOCK      = 12;
 const uint8_t ARM_COUNT     = 2;
 const uint8_t ARM_IN_COUNT  = 4;           // a button and a DIP switch per ARM
@@ -127,18 +126,12 @@ volatile bool armed = false;               // all conditions met; read by the IS
 // ========================== FREQUENCY CAPTURE ===============================
 volatile uint32_t frontEdges = 0, frontLastUs = 0;
 volatile uint32_t rearEdges  = 0, rearLastUs  = 0;
-volatile uint8_t  divSpeedCnt = 0;
 
 void isrFront() {                          // both edges
   if (PIND & _BV(PD2)) {                   // rising edge
     frontEdges++;
     frontLastUs = micros();
-    if (!armed) return;
-    PORTB |= _BV(PB2);                     // D10 WSS_F_OUT follows the input
-    if (++divSpeedCnt >= DIV_SPEED_HALF) {
-      divSpeedCnt = 0;
-      PINB = _BV(PB3);                     // toggle D11
-    }
+    if (armed) PORTB |= _BV(PB2);          // D10 WSS_F_OUT follows the input
   } else {
     PORTB &= ~_BV(PB2);
   }
@@ -201,8 +194,9 @@ uint32_t armChangeMs[ARM_IN_COUNT] = {};
 bool     brakePressed = false, brakeRaw = false;
 uint32_t brakeChangeMs = 0;
 
-bool     eventActive = false, prevTrigger = false;
+bool     eventActive = false, prevBrake = false, prevDrop = false;
 uint32_t eventStartMs = 0;
+uint32_t eventDelayMs = 0;                 // wait before D6: brake or sudden drop
 
 bool     lockLatched = false;
 uint32_t lockAboveSinceMs = 0;
@@ -217,7 +211,7 @@ void setup() {
   pinMode(PIN_BRAKE, INPUT_PULLUP);
 
   const uint8_t outs[] = { PIN_ERR_LED, PIN_D6_HOLD, PIN_D7_PULSE,
-                           PIN_FRONT_OUT, PIN_DIV_SPEED, PIN_LOCK, PIN_REAR_OUT };
+                           PIN_FRONT_OUT, PIN_D11_PULSE, PIN_LOCK, PIN_REAR_OUT };
   for (uint8_t p : outs) { digitalWrite(p, LOW); pinMode(p, OUTPUT); }
   for (uint8_t p : PIN_ARM_IN) pinMode(p, INPUT_PULLUP);
   for (uint8_t p : PIN_ARM_LED) { digitalWrite(p, LOW); pinMode(p, OUTPUT); }
@@ -260,7 +254,6 @@ void readArm(uint32_t now) {
   if (ok == armed) return;
   armed = ok;
   if (!armed) {                            // ARM1 or ARM2 opened
-    digitalWrite(PIN_DIV_SPEED, LOW);
     digitalWrite(PIN_FRONT_OUT, LOW);
     digitalWrite(PIN_REAR_OUT, LOW);
     eventActive = lockPulseActive = lockLatched = false;
@@ -331,45 +324,54 @@ void updateLock(uint32_t now) {
   digitalWrite(PIN_LOCK, lockLatched);
 }
 
-// D6 / D7. Triggers on the START of a condition, so holding the brake does not
-// re-trigger. A running event finishes even if the speed then drops.
+// D6 / D7 / D11. Every brake press starts an event, at any speed, standstill too:
+// BRAKE_DELAY_MS wait, then the D6 / D7 sequence. Holding the brake does not
+// re-trigger. A press while D6 is already on starts the event over; a press
+// during the wait does not lengthen it. The sudden drop has its own edge, so it
+// never hides a brake press, and it does not restart a running event.
 void updateBrakeEvent(uint32_t now) {
-  bool brakeOk = brakePressed && frontKph() >= EVENT_MIN_KPH;
-  bool trigger = BRAKE_REQUIRES_DECEL ? (brakePressed && abruptDecel)
-                                      : (brakeOk || abruptDecel);
-  if (armed && trigger && !prevTrigger && !eventActive) {
+  bool brake = brakePressed && (!BRAKE_REQUIRES_DECEL || abruptDecel);
+  bool drop  = abruptDecel && !BRAKE_REQUIRES_DECEL;
+  bool brakeStart = brake && !prevBrake;
+  bool dropStart  = drop && !prevDrop;
+  prevBrake = brake;
+  prevDrop  = drop;
+  bool waiting = eventActive && now - eventStartMs < eventDelayMs;
+  if (armed && ((brakeStart && !waiting) || (dropStart && !eventActive))) {
     eventActive = true;
     eventStartMs = now;
+    eventDelayMs = brakeStart ? BRAKE_DELAY_MS : D6_DELAY_MS;
 #if DEBUG_SERIAL
     Serial.print(F("# EVENT: "));
-    if (abruptDecel) { Serial.print(F("sudden drop from ")); Serial.print(decelPeakKph, 0);
-                       Serial.print(F(" to ")); Serial.print(front.hz / 6.0f, 0); Serial.println(F(" km/h")); }
-    else Serial.println(F("brake switch"));
+    if (brakeStart) Serial.println(F("brake switch"));
+    else { Serial.print(F("sudden drop from ")); Serial.print(decelPeakKph, 0);
+           Serial.print(F(" to ")); Serial.print(front.hz / 6.0f, 0); Serial.println(F(" km/h")); }
 #endif
   }
-  prevTrigger = trigger;
 
   if (lockPulseActive && now - lockPulseStartMs >= LOCK_D6_PULSE_MS) lockPulseActive = false;
 
-  bool d6 = lockPulseActive, d7 = false;
+  bool d6 = lockPulseActive, d7 = false, d11 = false;
   if (eventActive) {
     uint32_t t = now - eventStartMs;
-    if (t >= D6_DELAY_MS + D6_HOLD_MS) {
+    if (t >= eventDelayMs + D6_HOLD_MS) {
       eventActive = false;
-    } else if (t >= D6_DELAY_MS) {
+    } else if (t >= eventDelayMs) {
       d6 = true;
-      t -= D6_DELAY_MS;                    // D7 timing counts from D6 on
+      t -= eventDelayMs;                    // D7 timing counts from D6 on
       const uint32_t d7End = D7_START_MS + D7_BURSTS * D7_BURST_MS + (D7_BURSTS - 1) * D7_GAP_MS;
       if (t >= D7_START_MS && t < d7End) {
         uint32_t c = (t - D7_START_MS) % (D7_BURST_MS + D7_GAP_MS);
         d7 = c < D7_BURST_MS && (c % D7_PULSE_PERIOD_MS) < D7_PULSE_HIGH_MS;
+        d11 = c < D7_BURST_MS && (c * D11_PULSES) % D7_BURST_MS < D7_BURST_MS / 2;
       }
     }
   }
   // Power-on self-diagnose pulse, even while not armed.
-  if (now >= SELFTEST_DELAY_MS && now < SELFTEST_DELAY_MS + SELFTEST_PULSE_MS) d7 = true;
+  if (now >= SELFTEST_DELAY_MS && now < SELFTEST_DELAY_MS + SELFTEST_PULSE_MS) d7 = d11 = true;
   digitalWrite(PIN_D6_HOLD, d6);
   digitalWrite(PIN_D7_PULSE, d7);
+  digitalWrite(PIN_D11_PULSE, d11);
 }
 
 // ======================= 1.3" OLED (SH1106, I2C) ============================

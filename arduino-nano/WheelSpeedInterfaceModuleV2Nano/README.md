@@ -1,8 +1,10 @@
 # Wheel Speed Interface Module (WSIM) v2 — Arduino Nano
 
 Reduced port of `arduino-mega/WheelSpeedInterfaceModuleV2`. The Mega version is
-unchanged and is the reference for the removed parts: TCS out, RPM out, rotary
+unchanged and is the reference for the removed parts: speed output (front ÷ 6), TCS out, RPM out, rotary
 encoder, test generator, 4-digit display and speed relay.
+
+Schematic and PCB connection list: `schematic/WSIM_v2_Nano_PCB_schematic_RevJ.pdf`.
 
 ## Pinout
 
@@ -12,10 +14,10 @@ encoder, test generator, 4-digit display and speed relay.
 | D3 | D3 | IN | WSS rear (serial monitor only) |
 | D4 | new | OUT | Error LED (was TCS out; same 220 Ω + LED) |
 | D5 | D5 | IN | Brake switch to GND |
-| D6 | D6 | OUT | EVT_HOLD: 5 s on a brake event, 1 s when LOCK latches |
+| D6 | D6 | OUT | EVT_HOLD: 5 s, starting 3 s after each brake press (any speed) or 0.5 s after a sudden drop; 1 s when LOCK latches |
 | D7 | D7 | OUT | EVT_PULSE: three 1 s bursts, plus the self-diagnose pulse |
 | D10 | D8 | OUT | WSS_F_OUT, 1:1 copy of D2 (front) while armed, else LOW |
-| D11 | D11 | OUT | SPD_OUT, front frequency ÷ 6 |
+| D11 | new | OUT | EVT_PULSE_3: same bursts as D7, but 3 pulses per burst instead of 10 (was SPD_OUT, front ÷ 6) |
 | D12 | D12 | OUT | LOCK / ABS |
 | D13 | D9 | OUT | WSS_R_OUT, 1:1 copy of D3 (rear) while armed, else LOW (onboard L LED flickers with it) |
 | A4 / A5 | D20 / D21 | I/O / OUT | 1.3" OLED SDA / SCL (SH1106, 128x64) |
@@ -45,11 +47,17 @@ one is turned OFF, LOCK and any D6 / D7 event stop at once and the error LED
 blinks. After it is ON again, LOCK comes back at 10 km/h.
 
  While not armed, the brake
-switch, D6, D10, D11, D12 and D13 do nothing, and D7 only gives its power-on pulse.
+switch, D6, D10, D11, D12 and D13 do nothing, and D7 / D11 only give the power-on pulse.
+
+## Brake event
+
+While armed, every brake press gives a 3 s delay (`BRAKE_DELAY_MS`), then D6 for 5 s
+with the three D7 / D11 bursts, at any speed. A press while D6 is on starts it over.
+Holding the brake does not repeat it.
 
 ## Power-on self-diagnose (2 s)
 
-0.5 s delay → D7 on for 1 s → 0.5 s idle. Arming takes effect after the 2 s.
+0.5 s delay → D7 and D11 on for 1 s → 0.5 s idle. Arming takes effect after the 2 s.
 
 ## 1.3" OLED
 
