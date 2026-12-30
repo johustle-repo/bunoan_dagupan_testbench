@@ -501,4 +501,4 @@
 <line x1="982" y1="1464" x2="1010" y2="1464" stroke="#111" stroke-width="2.8"></line>
 <line x1="987" y1="1470" x2="1005" y2="1470" stroke="#111" stroke-width="2.8"></line>
 <line x1="992" y1="1476" x2="1000" y2="1476" stroke="#111" stroke-width="2.8"></line>
-<text x="1018" y="1462" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#111">GND</text><text x="420" y="1196" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#9b1c1f">same 3 bursts as D7, but 3 pulses each (was SPD_OUT)</text></svg>
+<text x="1018" y="1462" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="14" font-weight="bold" fill="#111">GND</text><text x="420" y="1196" text-anchor="start" font-family="DejaVu Sans, Verdana, sans-serif" font-size="13" fill="#9b1c1f">same 3 bursts as D7, but 3 pulses per burst</text></svg>

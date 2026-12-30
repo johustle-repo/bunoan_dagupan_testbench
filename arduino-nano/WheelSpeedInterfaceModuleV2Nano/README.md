@@ -17,7 +17,7 @@ Schematic and PCB connection list: `schematic/WSIM_v2_Nano_PCB_schematic_RevJ.pd
 | D6 | D6 | OUT | EVT_HOLD: 5 s, starting 3 s after each brake press (any speed) or 0.5 s after a sudden drop; 1 s when LOCK latches |
 | D7 | D7 | OUT | EVT_PULSE: three 1 s bursts, plus the self-diagnose pulse |
 | D10 | D8 | OUT | WSS_F_OUT, 1:1 copy of D2 (front) while armed, else LOW |
-| D11 | new | OUT | EVT_PULSE_3: same bursts as D7, but 3 pulses per burst instead of 10 (was SPD_OUT, front ÷ 6) |
+| D11 | new | OUT | EVT_PULSE_3: same bursts as D7, but 3 pulses per burst instead of 10 |
 | D12 | D12 | OUT | LOCK / ABS |
 | D13 | D9 | OUT | WSS_R_OUT, 1:1 copy of D3 (rear) while armed, else LOW (onboard L LED flickers with it) |
 | A4 / A5 | D20 / D21 | I/O / OUT | 1.3" OLED SDA / SCL (SH1106, 128x64) |
