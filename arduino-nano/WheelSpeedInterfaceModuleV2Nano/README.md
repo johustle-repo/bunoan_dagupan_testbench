@@ -4,7 +4,7 @@ Reduced port of `arduino-mega/WheelSpeedInterfaceModuleV2`. The Mega version is
 unchanged and is the reference for the removed parts: speed output (front ÷ 6), TCS out, RPM out, rotary
 encoder, test generator, 4-digit display and speed relay.
 
-Schematic and PCB connection list: `schematic/WSIM_v2_Nano_PCB_schematic_RevK.pdf`.
+Schematic: `schematic/WSIM_v2_Nano_PCB_schematic_RevK.pdf`. PCB connection list: `schematic/WSIM_v2_Nano_PCB_connection_list_RevK.pdf`.
 
 ## Pinout
 
